@@ -13,13 +13,20 @@ Downloads for the Madium lifetime crack (made by Ezur746).
 1. Close Roblox.
 2. Run `Installer-1.1.2-crack.exe` and click Yes on the Windows prompt.
 3. Click **Install Madium** in the official installer window. Wait until it finishes.
-4. Open Madium. The account shows **Lifetime**, the header shows **Madium · made by Ezur746 · crack v1.10.0**, and the title bar + status bar show **crack v1.10.0 · Madium 4.1.0**.
+4. Open Madium. The account shows **Lifetime**, the header shows **Madium · made by Ezur746 · crack v1.11.0**, and the title bar + status bar show **crack v1.11.0 · Madium 4.1.0**.
 5. Click **Launch Roblox** inside Madium (or press `Ctrl+Shift+R`).
 6. Join a game. The client turns green **Attached**.
 
 Do not open Roblox from the desktop shortcut or the website. The patched build only attaches when Madium starts it.
 
-## What is new in v1.10.0
+## What is new in v1.11.0
+
+- **Changelog** now loads the notes of the latest GitHub release, so it is always current (and it says so if GitHub is not reachable).
+- **Logs button** in the Crack panel: opens the AutoPatch folder (the watcher log) next to the Clips folder button.
+- **Fix: Stats HUD no longer goes stale** when Roblox writes a lot of log spam after the last telemetry line. The watcher scans the Roblox log backwards in 1 MB chunks (up to 16 MB) and then only reads the new bytes, so FPS, Ping and GPU stay on even with a 13 MB log.
+- Smaller crack script: the changelog text moved out of the patched file, so the patch still fits the original slot.
+
+## What was new in v1.10.0
 
 - **Auto-trim Roblox**: new toggle in Extras (off by default). When Roblox memory goes over 3 GB, the crack trims Roblox memory by itself (at most once every 10 minutes).
 - **Two new themes**: **Ocean** and **Ember** (now 10 themes).
