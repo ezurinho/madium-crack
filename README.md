@@ -13,18 +13,27 @@ Downloads for the Madium lifetime crack (made by Ezur746).
 1. Close Roblox.
 2. Run `Installer-1.1.2-crack.exe` and click Yes on the Windows prompt.
 3. Click **Install Madium** in the official installer window. Wait until it finishes.
-4. Open Madium. The account shows **Lifetime**, the header shows **Madium · made by Ezur746 · crack v1.9.0**, and the title bar + status bar show **crack v1.9.0 · Madium 4.1.0**.
+4. Open Madium. The account shows **Lifetime**, the header shows **Madium · made by Ezur746 · crack v1.10.0**, and the title bar + status bar show **crack v1.10.0 · Madium 4.1.0**.
 5. Click **Launch Roblox** inside Madium (or press `Ctrl+Shift+R`).
 6. Join a game. The client turns green **Attached**.
 
 Do not open Roblox from the desktop shortcut or the website. The patched build only attaches when Madium starts it.
 
-## What is new in v1.9.0
+## What is new in v1.10.0
+
+- **Auto-trim Roblox**: new toggle in Extras (off by default). When Roblox memory goes over 3 GB, the crack trims Roblox memory by itself (at most once every 10 minutes).
+- **Two new themes**: **Ocean** and **Ember** (now 10 themes).
+- **Fix: Diagnose** no longer says an older crack version is available. Now it only flags a newer version.
+- **Fix: the hosts block pause is time limited** (10 minutes), so a crash during Repair cannot leave the Roblox update block off.
+- **Stats HUD**: the header shows the crack version.
+- **Export/Import setup** now also keeps the clip length and the Auto-repair toggle.
+
+## What was new in v1.9.0
 
 - **Auto-repair Roblox**: toggle in Extras (on by default). When the supported Roblox build is missing, the crack repairs it by itself: download, install, patch and launch (at most once every 30 minutes).
 - **Repair now pauses the Roblox update block** while it downloads the missing build, then turns the block back on. Before this, the hosts block could stop the download.
-- **Two new themes**: **Mint** and **Violet** (now 8 themes: Neon, Sunset, Ice, Matrix, Gold, Rose, Mint, Violet).
-- **Clip recorder**: click **Stop** to save the clip early (no need to wait for the timer).
+- **Two new themes**: **Mint** and **Violet** (now 8 themes).
+- **Clip recorder**: click **Stop** to save the clip early.
 - **Stats HUD**: now shows the lowest FPS, the highest ping and the GPU time next to FPS and Ping.
 - The UI script is minified, so the patch fits the original slot with room to spare.
 
