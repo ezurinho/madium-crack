@@ -13,13 +13,20 @@ Downloads for the Madium lifetime crack (made by Ezur746).
 1. Close Roblox.
 2. Run `Installer-1.1.2-crack.exe` and click Yes on the Windows prompt.
 3. Click **Install Madium** in the official installer window. Wait until it finishes.
-4. Open Madium. The account shows **Lifetime**, the header shows **Madium · made by Ezur746 · crack v1.11.0**, and the title bar + status bar show **crack v1.11.0 · Madium 4.1.0**.
+4. Open Madium. The account shows **Lifetime**, the header shows **Madium · made by Ezur746 · crack v1.12.0**, and the title bar + status bar show **crack v1.12.0 · Madium 4.1.0**.
 5. Click **Launch Roblox** inside Madium (or press `Ctrl+Shift+R`).
 6. Join a game. The client turns green **Attached**.
 
 Do not open Roblox from the desktop shortcut or the website. The patched build only attaches when Madium starts it.
 
-## What is new in v1.11.0
+## What is new in v1.12.0
+
+- **Fix: Repair now only patches the Roblox build that matches Madium.** When Roblox updated to a newer build and the supported folder was gone, Repair used to patch the newer folder. Now it downloads and installs the supported build first, then patches that one.
+- **Fix: Diagnose reads fresh data.** It no longer reuses the Madium release and install health from when the panel was opened.
+- **Stats HUD**: FPS and Ping are shown only while the Roblox telemetry is fresh (3 minutes). The watcher writes the telemetry line timestamp as `tel_ts` in `Config\crack-stats.json`, so values from a closed session are hidden.
+- **Arreglar-Madium**: the test mode now writes its log inside the test folder, not in your real AutoPatch log.
+
+## What was new in v1.11.0
 
 - **Changelog** now loads the notes of the latest GitHub release, so it is always current (and it says so if GitHub is not reachable).
 - **Logs button** in the Crack panel: opens the AutoPatch folder (the watcher log) next to the Clips folder button.
