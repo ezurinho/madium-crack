@@ -27,7 +27,7 @@ FAILED = os.path.join(WORK, "autopatch_failed.txt")
 VERSION_FILE = os.path.join(WORK, "crack_version.json")
 POLL_SECONDS = 5
 MAX_BACKUPS = 6
-CRACK_VERSION = "1.14.0"
+CRACK_VERSION = "1.15.0"
 UPDATE_MANIFEST = os.environ.get("MADIUM_UPDATE_URL", "https://github.com/ezurinho/madium-crack/releases/latest/download/version.json")
 UPDATE_EVERY = 3600
 UPDATE_FILES = ("madium_core.py", "madium_autopatch.py", "MadiumAutoPatch.exe", "MadiumPatcher.exe", "Arreglar-Madium.exe")
@@ -40,6 +40,7 @@ ROBLOX_ROOTS = [
 ROBLOX_INFO_URL = "https://165.245.199.89/endpoints/madiumversion"
 ROBLOX_LOGS = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Roblox", "logs")
 _STATS_LAST = {"key": None, "ts": 0.0, "log": None, "fps_min": None, "ping_max": None}
+_INFO_FAIL = {"ts": 0.0}
 ROBLOX_MANIFEST_URL = "https://165.245.199.89/manifest.json"
 ROBLOX_EVERY = 60
 ROBLOX_FILES = ("Madium.dll", "RobloxPlayerBeta.dll", "cache.bin")
@@ -703,7 +704,10 @@ def _roblox_state():
             return None
         return sup, folder, mver, files
     except Exception as e:
-        log("roblox watch: info failed: %s" % e)
+        now = time.time()
+        if now - _INFO_FAIL["ts"] >= 900:
+            _INFO_FAIL["ts"] = now
+            log("roblox watch: info failed: %s" % e)
         return None
 
 
@@ -1201,13 +1205,13 @@ def handle_requests(exe_path):
         restore_original(exe_path)
         _hosts_block(False)
         _schtasks(["/Delete", "/TN", "MadiumAutoPatch", "/F"])
-        _update_settings(**{"crack.uninstall_requested": 0, "crack.restore_requested": 0, "crack.restored": True})
+        _update_settings(**{"crack.uninstall_requested": 0, "crack.restore_requested": 0, "crack.restored": True, "crack.roblox_missing": None, "crack.app_pending": None, "crack.roblox_blocked": None})
         log("UNINSTALLED: original Madium.exe restored, task removed")
         return True
     if st.get("crack.restore_requested"):
         if restore_original(exe_path):
             _schtasks(["/Change", "/TN", "MadiumAutoPatch", "/DISABLE"])
-            _update_settings(**{"crack.restore_requested": 0, "crack.restored": True})
+            _update_settings(**{"crack.restore_requested": 0, "crack.restored": True, "crack.roblox_missing": None, "crack.app_pending": None})
             log("RESTORE done: task disabled")
         else:
             _update_settings(**{"crack.restore_requested": 0})

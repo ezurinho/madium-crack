@@ -158,7 +158,7 @@
     return '<div class="mc-head"><div><div class="mc-title">Madium Crack</div><div class="mc-sub">v' + esc(VERSION) + ' \u00b7 made by Ezur746</div></div><button class="mc-x" data-mc="close" aria-label="Close">\u2715</button></div>' +
       '<div class="mc-body">' +
       '<div class="mc-grid">' +
-      '<div class="mc-k">Crack</div><div class="mc-v">v' + esc(VERSION) + '</div>' +
+      '<div class="mc-k">Crack</div><div class="mc-v" data-mc="v-crack">v' + esc(VERSION) + '</div>' +
       '<div class="mc-k">Madium</div><div class="mc-v" data-mc="v-madium">\u2026</div>' +
       '<div class="mc-k">Roblox</div><div class="mc-v" data-mc="v-roblox">\u2026</div>' +
       '<div class="mc-k">Clients</div><div class="mc-v" data-mc="v-clients">\u2026</div>' +
@@ -223,8 +223,8 @@
     chk("t-block", settings["crack.block_updates"] !== false);
     chk("t-autorepair", settings["crack.auto_repair"] !== false);
     chk("t-autotrim", settings["crack.auto_trim"] === true);
-    var bl = settings["crack.roblox_blocked"], ms = settings["crack.roblox_missing"];
-    set("v-block", settings["crack.block_updates"] === false ? "off" : (ms && ms.supported ? "missing " + ms.supported : (bl && bl.version ? "on \u00b7 blocked " + bl.version : "on")));
+    var bl = settings["crack.roblox_blocked"], ms = settings["crack.roblox_missing"], pend = settings["crack.app_pending"];
+    set("v-block", settings["crack.block_updates"] === false ? "off" : (pend ? "paused \u00b7 Madium " + pend + " update pending" : (ms && ms.supported ? "missing " + ms.supported : (bl && bl.version ? "on \u00b7 blocked " + bl.version : "on"))));
     var val = function (n, v) { var el = root.querySelector('[data-mc="' + n + '"]'); if (el && document.activeElement !== el) el.value = v == null ? "" : String(v); };
     val("fav", settings["crack.favorite_game"] || "");
     val("code", settings["crack.script_code"] || "");
@@ -253,7 +253,13 @@
 
   async function launchRoblox(ui) {
     var path = await findTarget();
-    if (!path) { ui.log("Roblox is not installed or needs a Repair first.", "mc-bad"); return; }
+    if (!path) {
+      var rel = null;
+      try { rel = await inv("get_madium_release"); } catch (e) {}
+      var sup = rel && rel.Versions ? rel.Versions.FileVersion : "";
+      ui.log(sup ? "Roblox build " + sup + " is missing. Press Repair now to download it." : "Roblox is not installed or needs a Repair first.", "mc-bad");
+      return;
+    }
     try { await inv("launch_roblox_install", { path: path }); ui.log("Launching Roblox\u2026", "mc-ok"); } catch (e) { ui.log("Launch failed: " + e, "mc-bad"); }
   }
 
@@ -267,6 +273,7 @@
     try { rel = await inv("get_madium_release"); } catch (e) {}
     var sup = rel && rel.Versions ? rel.Versions.FileVersion : null;
     if (rel && rel.Versions && rel.Versions.Software && cmp(rel.Versions.Software, "__MADIUM_VER__") > 0) { log("This crack is for Madium __MADIUM_VER__. Madium " + rel.Versions.Software + " is out, so Roblox was not changed.", "mc-bad"); return; }
+    if (settings["crack.app_pending"]) { log("Your Madium app is still older than this crack (for Madium __MADIUM_VER__). Open Madium and update it first, then press Repair now.", "mc-bad"); return; }
     var target = await findTarget();
     if (!target) {
       log("Looking for Roblox\u2026");
@@ -355,7 +362,7 @@
     ui.log("Asking the auto-patch to update to v" + ver + "\u2026");
     try { await SET.set_value("crack.update_requested", Date.now()); } catch (e) { ui.log("Could not save the request: " + e, "mc-bad"); return; }
     ui.log("Downloading v" + ver + "\u2026 the auto-patch re-patches Madium when it finishes.");
-    for (var i = 0; i < 30; i++) {
+    for (var i = 0; i < 45; i++) {
       await sleep(2000);
       var t = null;
       try { t = await fsRead("AutoPatch\\crack_version.json"); } catch (e) {}
@@ -363,10 +370,14 @@
       try { v = t ? JSON.parse(t).version : null; } catch (e) {}
       if (v && cmp(v, ver) >= 0) {
         ui.log("Updated to v" + v + ". Restart Madium to see the new version.", "mc-ok");
+        var sub = document.querySelector("#mc-panel .mc-sub");
+        if (sub) sub.textContent = "v" + v + " \u00b7 made by Ezur746";
+        var cell = document.querySelector('#mc-panel [data-mc="v-crack"]');
+        if (cell) cell.textContent = "v" + v;
         return;
       }
     }
-    ui.log("The update is still running. Check the Logs folder in a minute.", "mc-bad");
+    ui.log("The update is still running in the background. Restart Madium in a minute to see the new version.", "mc-bad");
   }
 
   async function showChangelog(ui) {
