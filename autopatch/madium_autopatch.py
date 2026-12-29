@@ -28,11 +28,12 @@ FAILED = os.path.join(WORK, "autopatch_failed.txt")
 VERSION_FILE = os.path.join(WORK, "crack_version.json")
 POLL_SECONDS = 5
 MAX_BACKUPS = 6
-CRACK_VERSION = "1.16.1"
+CRACK_VERSION = "1.17.0"
 UPDATE_MANIFEST = os.environ.get("MADIUM_UPDATE_URL", "https://github.com/ezurinho/madium-crack/releases/latest/download/version.json")
 UPDATE_EVERY = 3600
 UPDATE_FILES = ("madium_core.py", "madium_autopatch.py", "MadiumAutoPatch.exe", "MadiumPatcher.exe", "Arreglar-Madium.exe")
 SETTINGS_FILE = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Madium", "Config", "settings.json")
+WATCH_FILE = os.path.join(os.path.dirname(SETTINGS_FILE), "crack-watch.json")
 ROBLOX_ROOTS = [
     r"C:\Program Files\Roblox\Versions",
     r"C:\Program Files (x86)\Roblox\Versions",
@@ -690,6 +691,25 @@ def _update_settings(**kv):
         return False
 
 
+def _write_heartbeat(exe_path, state):
+    """Write Config/crack-watch.json so the Crack panel can show that the auto-patch is alive."""
+    try:
+        data = {
+            "version": CRACK_VERSION,
+            "ts": time.time(),
+            "exe": exe_path,
+            "patched": bool(state.get("patched")),
+            "sha256": state.get("sha256"),
+        }
+        os.makedirs(os.path.dirname(WATCH_FILE), exist_ok=True)
+        tmp = WATCH_FILE + ".new"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2)
+        os.replace(tmp, WATCH_FILE)
+    except Exception:
+        pass
+
+
 def _schtasks(args):
     import subprocess
     try:
@@ -1296,6 +1316,7 @@ def main():
     if once:
         state = process_once(exe_path, state)
         state = self_update(state)
+        _write_heartbeat(exe_path, state)
         return
     log("autopatch watcher started (exe=%s)" % exe_path)
     while True:
@@ -1315,6 +1336,7 @@ def main():
             _handler_guard(state)
             stats_watch()
             state = restart_app(exe_path, state)
+            _write_heartbeat(exe_path, state)
             if state.pop("restart", False):
                 save_state(state)
                 try:
