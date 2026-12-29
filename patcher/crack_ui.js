@@ -311,13 +311,24 @@
     var log = ui.log;
     log("Checking GitHub for a new crack version\u2026");
     var j = await fetchLatest();
-    if (!j || !j.version) { log("Could not reach GitHub. Try again later.", "mc-bad"); return; }
-    if (cmp(j.version, VERSION) > 0) {
-      log("New version v" + j.version + " is out! You have v" + VERSION + ".", "mc-ok");
+    var ver = j && j.version ? String(j.version) : null;
+    if (!ver) {
+      log("The app could not reach GitHub. Asking the auto-patch\u2026");
+      try { await SET.set_value("crack.update_check_requested", Date.now()); } catch (e) {}
+      for (var i = 0; i < 12; i++) {
+        await sleep(2000);
+        var w = null;
+        try { w = JSON.parse(await fsRead("Config\\crack-watch.json")); } catch (e) {}
+        if (w && w.latest && Number(w.latest_ts || 0) * 1000 >= Date.now() - 60000) { ver = String(w.latest); break; }
+      }
+    }
+    if (!ver) { log("Could not reach GitHub. Try again later.", "mc-bad"); return; }
+    if (cmp(ver, VERSION) > 0) {
+      log("New version v" + ver + " is out! You have v" + VERSION + ".", "mc-ok");
       var b = document.createElement("button");
       b.className = "mc-b mc-primary";
       b.textContent = "Update now";
-      b.onclick = function () { if (RUN) RUN(function () { return requestUpdate(ui, j.version); }); else requestUpdate(ui, j.version); };
+      b.onclick = function () { if (RUN) RUN(function () { return requestUpdate(ui, ver); }); else requestUpdate(ui, ver); };
       ui.out.appendChild(b);
       var b2 = document.createElement("button");
       b2.className = "mc-b";
@@ -555,6 +566,8 @@
         d.innerHTML = "<span>" + ic + "</span><span>" + esc(t) + "</span>";
         out.appendChild(d);
         out.scrollTop = out.scrollHeight;
+        var bd = root.querySelector(".mc-body");
+        if (bd) bd.scrollTop = bd.scrollHeight;
       }
     };
     var run = async function (fn) {

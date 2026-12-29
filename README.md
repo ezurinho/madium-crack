@@ -5,15 +5,16 @@ Lifetime patch for Madium 4.1.1 (and 4.1.0) (Windows). Made by Ezur746.
 What it does:
 - **License patch**: the license check always returns a valid lifetime license (no sign-in, no key, no days left).
 - **Lifetime text**: the account shows `Lifetime` instead of `Account active` / `Active`.
-- **Brand text**: the header shows `Madium · made by Ezur746 · crack v1.17.0`.
-- **Version text**: the title bar and the status bar show `crack v1.17.0 · Madium 4.1.1`. The Madium version is read live from Madium's release store, so it stays right after Madium updates.
+- **Brand text**: the header shows `Madium · made by Ezur746 · crack v1.17.1`.
+- **Version text**: the title bar and the status bar show `crack v1.17.1 · Madium 4.1.1`. The Madium version is read live from Madium's release store, so it stays right after Madium updates.
 - **Auto-update**: a hidden watcher (`MadiumAutoPatch` task, every 2 min + at logon) re-applies the patch when Madium updates itself. Even if the installer is old, the autopatch patches the new `Madium.exe` again (license + `Lifetime` + `made by Ezur746` + version text). When the text patch does not fit in an already patched exe, it rebuilds from the original backup (`Madium.exe.orig` or `AutoPatch/backups`).
 - **Self-update**: the watcher checks the public repo (`ezurinho/madium-crack`) every hour. When a newer crack version is out, it downloads the new files, checks the sha256 and restarts itself. You do not need to download the installer again. **Check for update** in the Crack panel shows an **Update now** button when a newer version is out: it asks the watcher to update right away, and the panel says `Updated to vX. Restarting Madium…` when the files are in.
-- **Crack panel**: a **Crack** button in the status bar (and a **Crack** section in Settings) opens the panel. It shows the crack version, Madium version, Roblox build, connected clients, **Auto-patch** (is the watcher alive: `running · checked 3s ago · v1.17.0`, or `not running · last check 5m ago`) and the **Blocker** state. Buttons: **Diagnose**, **Check for update** (with an **Update now** button), **Changelog** (notes of the latest GitHub release), **Logs** (last lines of `autopatch.log` + **Open folder**), **Auto-update** toggle, **Restore original** and **Uninstall** (both ask to click again to confirm). **Diagnose** reads the Madium release and the install health fresh every time, and **Uninstall** reads the health fresh too.
+- **Crack panel**: a **Crack** button in the status bar (and a **Crack** section in Settings) opens the panel. It shows the crack version, Madium version, Roblox build, connected clients, **Auto-patch** (is the watcher alive: `running · checked 3s ago · v1.17.0`, or `not running · last check 5m ago`) and the **Blocker** state. Buttons: **Diagnose**, **Check for update** (with an **Update now** button; if the app cannot reach GitHub it asks the auto-patch and reads the latest version from `Config\crack-watch.json`), **Changelog** (notes of the latest GitHub release), **Logs** (last lines of `autopatch.log` + **Open folder**), **Auto-update** toggle, **Restore original** and **Uninstall** (both ask to click again to confirm). **Diagnose** reads the Madium release and the install health fresh every time, and **Uninstall** reads the health fresh too.
 - **Lean panel**: the panel only keeps things Madium does not have. Themes, Discord RPC, close to tray, always on top, auto-execute, auto-trim, auto rejoin, the script auto-execute/editor, Launch Roblox and settings export/import are already built into Madium's own Settings, so the crack no longer duplicates them. Roblox repair is Madium's **Versions → Install or repair**; the crack's **Auto-repair Roblox** only automates it.
 - **Crack extras**: **Block Roblox updates**, **Auto-repair Roblox**, **Auto-restart Madium**, **Stats HUD** and **Record clip** (15/30/60 seconds, **Stop** to save early, saved to `Config\clips\clip-<date>.webm`, **Clips folder** opens it; an empty clip is skipped with a message).
 - **Auto-patch heartbeat**: the watcher writes `Config\crack-watch.json` on every loop (`version`, `ts`, `exe`, `patched`, `sha256`). The panel reads it every few seconds, so you can see at a glance if the background patcher is alive; after 45 seconds without a heartbeat the row says `not running · last check …`.
 - **Update badge**: when a newer crack version is out, the **Crack** button shows a dot (`Crack •`) and a toast says `Crack vX is out`.
+- **Output in view**: the panel scrolls down to the log lines when you press a button, so the result of **Diagnose**, **Check for update**, **Changelog** and **Logs** is always visible.
 - **Clients panel**: shows the real Roblox avatar, display name, @username and account ID of the connected client.
 - **Roblox watcher**: patches new Roblox builds that match the supported version and keeps the `roblox-player` handler on a patched folder. It looks in `Program Files`, `Program Files (x86)`, `%LOCALAPPDATA%\Roblox\Versions` and `%LOCALAPPDATA%\Fishstrap\Versions`, so a PC that uses Fishstrap (Madium installs Roblox there too) gets both copies patched. The installer and Arreglar-Madium scan the same folders.
 - **Arreglar-Madium.exe**: one click fix for a PC where the client stays on "connecting" (closes Roblox and Madium, re-patches everything, opens Madium again).
@@ -69,13 +70,13 @@ Works on a fresh PC with no Madium installed. To patch an existing install inste
   - 4.1.1 renamed the minified helpers, so the Crack panel, the live version text and the Clients subtitle anchor on the new names (`ka`, `nt`, `wa`, `Jn`, `ht`, `gr`, `mt`).
   - Regex fallbacks handle renamed minified helpers (`("Account active")`, `("Active")` next to `Paused` is skipped, brand fallback `x(y,z(w).base)`).
   - Brotli fallback: if the recompressed asset is bigger than the original slot, it retries with `lgwin=24`, `lgblock=18` and text mode.
-  - The Crack panel script is minified with esbuild (about 28.3 KB) and the CSS rules share grouped selectors, so both the 4.1.0 (131,415 of 135,367 bytes) and the 4.1.1 (145,583 of 151,398 bytes) slots keep headroom.
+  - The Crack panel script is minified with esbuild (about 28.7 KB) and the CSS rules share grouped selectors, so both the 4.1.0 (131,683 of 135,367 bytes) and the 4.1.1 (145,544 of 151,398 bytes) slots keep headroom.
 
 Original 4.1.1 exe sha256: `580eb0504001e9f3a4b918c76793653c30077ef52376ffec637289e59e70e538`
-Patched 4.1.1 exe sha256: `19d62d55652bf097f4a5afbd126df19db8684947bae437e980afe3e6a980a13f`
+Patched 4.1.1 exe sha256: `d6e023deba93c30c6c07d5a840bdd0883da2fd51fc853b5d4131b19337a90d87`
 
 Original 4.1.0 exe sha256: `c2d79e2ad73267bb833e8b4ae93bfc45f397208a0d6c6099b1b3153af469f003`
-Patched 4.1.0 exe sha256: `e4ca4dfc4431376ff44ccc0fc2a6f522bd395ad2f6b0cca1a34d59ebb89a27e6`
+Patched 4.1.0 exe sha256: `4df071ee876beabd89eb9ebeb797e8dfdfb3e6f310a6019c5a417a22652e9530`
 
 ## Build
 
@@ -121,7 +122,7 @@ CLI: `MadiumCrackedSetupCLI.exe --cli [--dir PATH] [--no-shortcuts] [--no-launch
 
 ## Auto-update and self-update
 
-Current release: **v1.17.0** (`version.json` in `ezurinho/madium-crack`).
+Current release: **v1.17.1** (`version.json` in `ezurinho/madium-crack`).
 
 - The watcher keeps `madium_autopatch.py` + `madium_core.py` + `MadiumAutoPatch.exe` in `<install>\AutoPatch\` and runs hidden (frozen exe, no Python needed).
 - Every hour it reads `https://github.com/ezurinho/madium-crack/releases/latest/download/version.json`. If `version` is newer than the local `crack_version.json`, it downloads `madium_core.py`, `madium_autopatch.py`, `MadiumAutoPatch.exe`, `MadiumPatcher.exe` and `Arreglar-Madium.exe`, checks each sha256, replaces the files and restarts the watcher. The new core is loaded from disk, so the next pass uses it.
@@ -134,12 +135,18 @@ Current release: **v1.17.0** (`version.json` in `ezurinho/madium-crack`).
 
 ## Changelog
 
+### What is new in v1.17.1
+
+- **Check for update works even when the app cannot reach GitHub**: the panel asks the auto-patch (`crack.update_check_requested`), the watcher checks GitHub itself and writes `latest` + `latest_ts` into `Config\crack-watch.json`, and the panel reads it back (up to 24 seconds). If nothing answers it says `Could not reach GitHub. Try again later.` The panel also scrolls down to the output when you press a button, so the result is always in view (in the old tall panel the lines were below the fold and it looked like nothing happened).
+- **Watcher**: `self_update(state, check_only=True)` records the latest version on GitHub without touching files; the heartbeat now carries `latest` and `latest_ts`.
+
 ### What is new in v1.17.0
 
 - **Lean Crack panel**: removed everything Madium 4.1.1 already has in its own Settings: themes (10 themes), Discord RPC, Close to tray, Always on top, Auto-execute, Auto-trim Roblox (Madium has Automatic cleaning + Roblox trim interval), Favorite game / Join favorite / Auto-join (Madium has Auto Rejoin, launch and server filters), Crash recovery (Madium has Auto Rejoin), Script scheduler (Madium has Auto Execute), Export/Import setup (Madium has settings export/import), the Launch Roblox button (Madium has Launch Roblox) and the manual Repair now button (Madium has Versions -> Install or repair). The panel is now only crack stuff.
 - **Auto-patch heartbeat**: the watcher writes `Config\crack-watch.json` on every loop, and the panel has a new **Auto-patch** row: `running · checked 3s ago · v1.17.0`, or `not running · last check 5m ago` when the watcher stops, or `no heartbeat yet`.
 - **Logs in the panel**: the **Logs** button now shows the last lines of `autopatch.log` right in the panel, with an **Open folder** button.
 - **Update badge**: when a newer crack version is out, the **Crack** button shows a dot (`Crack •`) and a toast says `Crack vX is out`.
+- **Output in view**: the panel scrolls down to the log lines when you press a button, so the result of **Diagnose**, **Check for update**, **Changelog** and **Logs** is always visible.
 - **Stats HUD** no longer repeats Madium's memory bar: it keeps clients, per-client memory/CPU/uptime, FPS (min), Ping (max) and GPU time, and drops the Trim Roblox button (Madium's status bar has it).
 - **Smaller panel script**: the injected Crack panel is about 28.3 KB minified (was 39.7 KB), so the 4.1.1 asset is 145,583 of 151,398 bytes and the 4.1.0 asset is 131,415 of 135,367 bytes.
 

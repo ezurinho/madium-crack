@@ -28,7 +28,7 @@ FAILED = os.path.join(WORK, "autopatch_failed.txt")
 VERSION_FILE = os.path.join(WORK, "crack_version.json")
 POLL_SECONDS = 5
 MAX_BACKUPS = 6
-CRACK_VERSION = "1.17.0"
+CRACK_VERSION = "1.17.1"
 UPDATE_MANIFEST = os.environ.get("MADIUM_UPDATE_URL", "https://github.com/ezurinho/madium-crack/releases/latest/download/version.json")
 UPDATE_EVERY = 3600
 UPDATE_FILES = ("madium_core.py", "madium_autopatch.py", "MadiumAutoPatch.exe", "MadiumPatcher.exe", "Arreglar-Madium.exe")
@@ -463,7 +463,7 @@ def _replace_file(dst, data):
         os.replace(tmp, dst)
 
 
-def self_update(state):
+def self_update(state, check_only=False):
     """Check the public releases repo for a newer crack and update the AutoPatch files."""
     now = time.time()
     if state.get("update_check") and now - state["update_check"] < UPDATE_EVERY:
@@ -476,6 +476,11 @@ def self_update(state):
         log("self-update: manifest unavailable (%s)" % e)
         return state
     latest = str(manifest.get("version", ""))
+    state["latest"] = latest
+    state["latest_ts"] = now
+    save_state(state)
+    if check_only:
+        return state
     local = load_version()
     if not latest or _ver_tuple(latest) <= _ver_tuple(local):
         return state
@@ -700,6 +705,8 @@ def _write_heartbeat(exe_path, state):
             "exe": exe_path,
             "patched": bool(state.get("patched")),
             "sha256": state.get("sha256"),
+            "latest": state.get("latest"),
+            "latest_ts": state.get("latest_ts"),
         }
         os.makedirs(os.path.dirname(WATCH_FILE), exist_ok=True)
         tmp = WATCH_FILE + ".new"
@@ -1328,10 +1335,17 @@ def main():
                 _update_settings(**{"crack.update_requested": 0})
                 state["update_check"] = 0
                 log("update requested from the Crack panel")
+            check_req = bool(_settings().get("crack.update_check_requested"))
+            if check_req:
+                _update_settings(**{"crack.update_check_requested": 0})
+                state["update_check"] = 0
+                log("update check requested from the Crack panel")
             state = process_once(exe_path, state)
             cleanup_old(exe_path)
             if requested or _settings().get("crack.auto_update") is not False:
                 state = self_update(state)
+            elif check_req:
+                state = self_update(state, check_only=True)
             state = roblox_watch(state)
             _handler_guard(state)
             stats_watch()
