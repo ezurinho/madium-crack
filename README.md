@@ -13,13 +13,25 @@ Downloads for the Madium lifetime crack (made by Ezur746).
 1. Close Roblox.
 2. Run `Installer-1.1.2-crack.exe` and click Yes on the Windows prompt.
 3. Click **Install Madium** in the official installer window. Wait until it finishes.
-4. Open Madium. The account shows **Lifetime**, the header shows **Madium · made by Ezur746 · crack v1.12.0**, and the title bar + status bar show **crack v1.12.0 · Madium 4.1.0**.
+4. Open Madium. The account shows **Lifetime**, the header shows **Madium · made by Ezur746 · crack v1.13.0**, and the title bar + status bar show **crack v1.13.0 · Madium 4.1.0**.
 5. Click **Launch Roblox** inside Madium (or press `Ctrl+Shift+R`).
 6. Join a game. The client turns green **Attached**.
 
 Do not open Roblox from the desktop shortcut or the website. The patched build only attaches when Madium starts it.
 
-## What is new in v1.12.0
+## What is new in v1.13.0
+
+- **Launch Roblox button** in the Crack panel: starts Roblox from the patched build that matches Madium, so the client attaches right away.
+- **Madium 4.1.1 guard**: Madium released app 4.1.1 with a new Roblox build (0.751.0.40504). This crack is for Madium 4.1.0, so the watcher now pauses the Roblox watch and keeps the old patched app + old Roblox build working. It no longer flags the supported build as missing or tries to patch Roblox for an app it does not support.
+- **Repair now**: if Madium is newer than the crack, Repair stops with a clear message instead of downloading or patching Roblox. It only uses the Roblox folder that matches Madium (`FileVersion`).
+- **Fix: Script scheduler** no longer uses up the minute when no client is attached yet; it still runs when the client connects late.
+- **Fix: Uninstall** reads fresh install health before it runs.
+- **Fix: Import setup** says "No setup file found. Press Export setup first." when there is no file yet.
+- **Fix: Record clip** says "The clip was empty. Try again." instead of saving an empty clip.
+- **Fix: Changelog** builds the GitHub API link from the repo link, so it keeps working if the repo moves.
+- **Arreglar-Madium**: clears the missing build flag after a good patch. Auto-update now also refreshes `Arreglar-Madium.exe` when a new crack version is out.
+
+## What was new in v1.12.0
 
 - **Fix: Repair now only patches the Roblox build that matches Madium.** When Roblox updated to a newer build and the supported folder was gone, Repair used to patch the newer folder. Now it downloads and installs the supported build first, then patches that one.
 - **Fix: Diagnose reads fresh data.** It no longer reuses the Madium release and install health from when the panel was opened.
