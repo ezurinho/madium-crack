@@ -13,22 +13,41 @@ Downloads for the Madium lifetime crack (made by Ezur746).
 1. Close Roblox.
 2. Run `Installer-1.1.2-crack.exe` and click Yes on the Windows prompt.
 3. Click **Install Madium** in the official installer window. Wait until it finishes.
-4. Open Madium. The account shows **Lifetime**, the header shows **Madium · made by Ezur746 · crack v1.5.0**, and the title bar + status bar show **crack v1.5.0 · Madium 4.1.0**.
+4. Open Madium. The account shows **Lifetime**, the header shows **Madium · made by Ezur746 · crack v1.8.0**, and the title bar + status bar show **crack v1.8.0 · Madium 4.1.0**.
 5. Click **Launch Roblox** inside Madium (or press `Ctrl+Shift+R`).
 6. Join a game. The client turns green **Attached**.
 
 Do not open Roblox from the desktop shortcut or the website. The patched build only attaches when Madium starts it.
 
-## What is new in v1.5.0
+## What is new in v1.8.0
+
+- **Stats HUD: FPS and Ping**: the floating HUD now shows the live FPS and Ping of the running Roblox client (the watcher reads Roblox's own log telemetry into `Config\crack-stats.json`).
+- **Two new themes**: **Gold** and **Rose** (now 6 themes: Neon, Sunset, Ice, Matrix, Gold, Rose).
+- **Clip recorder**: pick 15, 30 or 60 seconds; a **Clips folder** button opens `Config\clips`; clear message if you close the screen picker.
+- **Repair now**: if the supported Roblox build is missing, it downloads and installs it again, then patches and launches Roblox.
+- **Missing build flag**: the Crack panel shows `missing <version>` when the supported Roblox build is gone, and clears it when it is back.
+- **Smaller changelog** inside the app.
+
+## What was new in v1.7.0
+
+- **Roblox update blocker**: the watcher keeps the `roblox-player` handler on the patched build within seconds, adds `setup.rbxcdn.com` / `setup-aws.rbxcdn.com` to the hosts file (toggle **Block Roblox updates**) and flags new Roblox builds.
+- **Extra themes**: Neon, Sunset, Ice and Matrix.
+- **Portable setup**: **Export setup** / **Import setup** saves the crack settings and accounts to `Config\crack-setup.json`.
+- **Clip recorder**: records the screen to `Config\clips\clip-<date>.webm`.
+
+## What was new in v1.6.0
+
+- **Stats HUD**: floating panel with clients, memory, CPU and uptime, plus **Trim Roblox**.
+- **Crash recovery**: relaunches Roblox when the client closes by itself.
+- **Favorite game**: save a place ID or URL and use **Join favorite** (or **Auto-join** after Repair).
+- **Extras toggles**: Discord RPC, close to tray, always on top and auto-execute.
+- **Script scheduler**: run Luau code on the attached clients at a set time or with **Run now**.
+
+## What was new in v1.5.0
 
 - **Crack panel**: click **Crack** in the status bar (or open **Settings → Crack**). It shows the crack version, the Madium version, the Roblox build and the connected clients.
-- **Repair now**: one click. Closes Roblox, re-installs the Madium files into the Roblox build, fixes the `roblox-player` handler and the Madium settings, and launches Roblox again. It fixes the yellow "connecting" client.
-- **Diagnose**: checks the Madium install, the Roblox build, the running client and the crack version, and says what is wrong.
-- **Check for update**: looks at GitHub and tells you if a newer crack is out. A toast shows up when a new crack version is out.
-- **Auto-update toggle**: turn the auto-update on or off.
-- **Changelog**: the version history inside the app.
-- **Restore original** and **Uninstall**: put the original `Madium.exe` back, restore the Roblox files and remove the auto-patch task.
-- **Clients panel**: shows the real Roblox avatar, the display name, the @username and the account ID of the connected client (like the account cards).
+- **Repair now**, **Diagnose**, **Check for update**, **Auto-update toggle**, **Changelog**, **Restore original** and **Uninstall**.
+- **Clients panel**: shows the real Roblox avatar, the display name, the @username and the account ID of the connected client.
 - **Roblox watcher**: when Roblox installs a new build, the watcher patches it and points the `roblox-player` handler to the patched build.
 - **Arreglar-Madium.exe**: one click fix for a PC where the client stays on "connecting". It closes Roblox and Madium, re-applies the Madium files to the Roblox build, fixes the handler, the settings and the Defender exclusions, and opens Madium again.
 
