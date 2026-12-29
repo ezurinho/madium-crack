@@ -13,20 +13,28 @@ Downloads for the Madium lifetime crack (made by Ezur746).
 1. Close Roblox.
 2. Run `Installer-1.1.2-crack.exe` and click Yes on the Windows prompt.
 3. Click **Install Madium** in the official installer window. Wait until it finishes.
-4. Open Madium. The account shows **Lifetime**, the header shows **Madium · made by Ezur746 · crack v1.8.0**, and the title bar + status bar show **crack v1.8.0 · Madium 4.1.0**.
+4. Open Madium. The account shows **Lifetime**, the header shows **Madium · made by Ezur746 · crack v1.9.0**, and the title bar + status bar show **crack v1.9.0 · Madium 4.1.0**.
 5. Click **Launch Roblox** inside Madium (or press `Ctrl+Shift+R`).
 6. Join a game. The client turns green **Attached**.
 
 Do not open Roblox from the desktop shortcut or the website. The patched build only attaches when Madium starts it.
 
-## What is new in v1.8.0
+## What is new in v1.9.0
 
-- **Stats HUD: FPS and Ping**: the floating HUD now shows the live FPS and Ping of the running Roblox client (the watcher reads Roblox's own log telemetry into `Config\crack-stats.json`).
-- **Two new themes**: **Gold** and **Rose** (now 6 themes: Neon, Sunset, Ice, Matrix, Gold, Rose).
-- **Clip recorder**: pick 15, 30 or 60 seconds; a **Clips folder** button opens `Config\clips`; clear message if you close the screen picker.
+- **Auto-repair Roblox**: toggle in Extras (on by default). When the supported Roblox build is missing, the crack repairs it by itself: download, install, patch and launch (at most once every 30 minutes).
+- **Repair now pauses the Roblox update block** while it downloads the missing build, then turns the block back on. Before this, the hosts block could stop the download.
+- **Two new themes**: **Mint** and **Violet** (now 8 themes: Neon, Sunset, Ice, Matrix, Gold, Rose, Mint, Violet).
+- **Clip recorder**: click **Stop** to save the clip early (no need to wait for the timer).
+- **Stats HUD**: now shows the lowest FPS, the highest ping and the GPU time next to FPS and Ping.
+- The UI script is minified, so the patch fits the original slot with room to spare.
+
+## What was new in v1.8.0
+
+- **Stats HUD: FPS and Ping**: the floating HUD shows the live FPS and Ping of the running Roblox client (the watcher reads Roblox's own log telemetry into `Config\crack-stats.json`).
+- **Two new themes**: **Gold** and **Rose**.
+- **Clip recorder**: pick 15, 30 or 60 seconds; a **Clips folder** button opens `Config\clips`.
 - **Repair now**: if the supported Roblox build is missing, it downloads and installs it again, then patches and launches Roblox.
 - **Missing build flag**: the Crack panel shows `missing <version>` when the supported Roblox build is gone, and clears it when it is back.
-- **Smaller changelog** inside the app.
 
 ## What was new in v1.7.0
 
