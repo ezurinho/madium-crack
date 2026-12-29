@@ -1400,11 +1400,35 @@ def _agent_task_info(force=False):
         r = subprocess.run(["schtasks", "/Query", "/TN", AGENT_TASK, "/FO", "CSV", "/V"], capture_output=True, text=True, creationflags=0x08000000, timeout=30)
         out = (r.stdout or "").strip()
         if r.returncode == 0 and out:
-            rows = list(csv.reader(io.StringIO(out)))
-            if len(rows) >= 2:
-                d = dict(zip(rows[0], rows[1]))
-                act = d.get("Task To Run") or ""
-                info = {"exists": True, "enabled": "disabled" not in (d.get("Status") or "").lower(), "action": act, "exe": _agent_task_exe(act)}
+            act = ""
+            enabled = True
+            try:
+                rows = list(csv.reader(io.StringIO(out)))
+                if len(rows) >= 2:
+                    d = dict(zip(rows[0], rows[1]))
+                    for key in ("Task To Run", "Tarea que se ejecutar\u00e1", "Tarea que se ejecutara"):
+                        if d.get(key):
+                            act = d[key]
+                            break
+                    if not act:
+                        for v in d.values():
+                            lv = v.lower()
+                            if ":\\" in lv and (lv.endswith(".exe") or ".exe " in lv):
+                                act = v
+                                break
+                    for k, v in d.items():
+                        kl = k.lower().strip()
+                        lv = (v or "").lower().strip()
+                        if kl in ("status", "estado") or "scheduled task state" in kl or "estado de la tarea" in kl:
+                            if lv.startswith("disabled") or lv.startswith("deshabilitad"):
+                                enabled = False
+            except Exception:
+                pass
+            if not act:
+                m = re.search(r'([A-Za-z]:\\[^",]*?\.exe)', out)
+                if m:
+                    act = m.group(1)
+            info = {"exists": True, "enabled": enabled, "action": act, "exe": _agent_task_exe(act)}
         else:
             info = {"exists": False, "enabled": False, "action": "", "exe": ""}
     except Exception:
@@ -1423,11 +1447,11 @@ def _agent_defender(force=False):
     try:
         import winreg
         with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows Defender\Exclusions\Paths") as k:
-            n = winreg.QueryInfoKey(k)[0]
+            n = winreg.QueryInfoKey(k)[1]
             paths = []
             for i in range(n):
                 try:
-                    paths.append(winreg.EnumKey(k, i))
+                    paths.append(winreg.EnumValue(k, i)[0])
                 except Exception:
                     break
     except Exception:
@@ -1435,6 +1459,30 @@ def _agent_defender(force=False):
     _AGENT_CACHE["defender"] = now
     _AGENT_CACHE["defender_paths"] = paths
     return paths
+
+
+def _agent_defender_off():
+    """True when Windows Defender real-time protection is turned off by policy or settings."""
+    try:
+        import winreg
+        for path in (r"SOFTWARE\Policies\Microsoft\Windows Defender\Real-Time Protection", r"SOFTWARE\Microsoft\Windows Defender\Real-Time Protection"):
+            try:
+                with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, path) as k:
+                    v, _t = winreg.QueryValueEx(k, "DisableRealtimeMonitoring")
+                    if int(v) == 1:
+                        return True
+            except Exception:
+                continue
+        try:
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Policies\Microsoft\Windows Defender") as k:
+                v, _t = winreg.QueryValueEx(k, "DisableAntiVirus")
+                if int(v) == 1:
+                    return True
+        except Exception:
+            pass
+    except Exception:
+        pass
+    return False
 
 
 def _agent_defender_events(force=False):
@@ -2189,7 +2237,7 @@ def agent_tick(state, force=False):
     if dev:
         add_case("defender_quarantine", "Defender quarantine", "Defender flagged a Madium file (%d recent event(s))" % len(dev), "", "warn")
     dpaths = _agent_defender()
-    if dpaths is not None:
+    if dpaths is not None and not _agent_defender_off():
         madium_dir = os.path.normcase(os.path.dirname(os.path.dirname(exe_path)))
         need = [madium_dir] + [os.path.normcase(r) for r in ROBLOX_ROOTS if r and os.path.isdir(r)]
         low = [os.path.normcase(x).rstrip("\\") for x in dpaths]
