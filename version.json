@@ -2,18 +2,18 @@
   "version": "1.7.0",
   "files": {
     "Installer-1.1.2-crack.exe": {
-      "sha256": "ec2c85ab77c9f26a8c9e9d3fce5ede14d6b303877e3bdc207410fbabd634bf52",
-      "size": 33094911,
+      "sha256": "c39f4df3f018d20857471fc878e2b83fc18b001cd365456bf651bd1db48d6b00",
+      "size": 33096174,
       "url": "https://github.com/ezurinho/madium-crack-releases/releases/latest/download/Installer-1.1.2-crack.exe"
     },
     "MadiumPatcher.exe": {
-      "sha256": "958c6ef660030fb545a6bc7daec41fc69859061038b95ca9a2f6019d4b7a9fd4",
-      "size": 23790914,
+      "sha256": "1b897a95d16241d08cb91c5b20de80ca63c89b619af01b89f72f8f2e38588804",
+      "size": 23790796,
       "url": "https://github.com/ezurinho/madium-crack-releases/releases/latest/download/MadiumPatcher.exe"
     },
     "MadiumAutoPatch.exe": {
-      "sha256": "2eb671e89455bc09316820f1fabc1e59aa011217c7b837f132fd76d6ee907be9",
-      "size": 10508996,
+      "sha256": "1e3298e59ab669078bfa05bd0218c68a43e0cdb3f80810e5e3022c5ee51ec14f",
+      "size": 10509450,
       "url": "https://github.com/ezurinho/madium-crack-releases/releases/latest/download/MadiumAutoPatch.exe"
     },
     "madium_core.py": {
@@ -22,13 +22,13 @@
       "url": "https://github.com/ezurinho/madium-crack-releases/releases/latest/download/madium_core.py"
     },
     "madium_autopatch.py": {
-      "sha256": "bb43be0778fa7066d6de12b49c6172dc4b4099fdadd60274594540bb5a549dc8",
-      "size": 34391,
+      "sha256": "c5b058c445399f1631fd2fe036eec2532fdf83f948cf4d703b9f29e2ae448f06",
+      "size": 34759,
       "url": "https://github.com/ezurinho/madium-crack-releases/releases/latest/download/madium_autopatch.py"
     },
     "Arreglar-Madium.exe": {
-      "sha256": "a8cef5be035b4595e125692273c23331c9711f4dfc9e8c25db01196c6ece9ad1",
-      "size": 23862594,
+      "sha256": "a1010e8cb33282bc8c0a127c341f8d00798223401b63e22543f7149ad0faee14",
+      "size": 23863208,
       "url": "https://github.com/ezurinho/madium-crack-releases/releases/latest/download/Arreglar-Madium.exe"
     }
   }
