@@ -154,8 +154,9 @@
       '<div class="mc-k">Clients</div><div class="mc-v" data-mc="v-clients">\u2026</div>' +
       '<div class="mc-k">Auto-patch</div><div class="mc-v" data-mc="v-watch">\u2026</div>' +
       '<div class="mc-k">Blocker</div><div class="mc-v" data-mc="v-block">\u2026</div>' +
+      '<div class="mc-k">Agent</div><div class="mc-v" data-mc="v-agent">\u2026</div>' +
       '</div>' +
-      '<div class="mc-row"><button class="mc-b mc-primary" data-mc="diag">Diagnose</button><button class="mc-b" data-mc="upd">Check for update</button><button class="mc-b" data-mc="log">Changelog</button><button class="mc-b" data-mc="logs">Logs</button></div>' +
+      '<div class="mc-row"><button class="mc-b mc-primary" data-mc="diag">Diagnose</button><button class="mc-b" data-mc="agent">Run agent now</button><button class="mc-b" data-mc="upd">Check for update</button><button class="mc-b" data-mc="log">Changelog</button><button class="mc-b" data-mc="logs">Logs</button></div>' +
       '<div class="mc-row"><label class="mc-tog"><input type="checkbox" data-mc="auto"><span>Auto-update</span></label><button class="mc-b mc-danger" data-mc="restore">Restore original</button><button class="mc-b mc-danger" data-mc="uninstall">Uninstall</button></div>' +
       '<div class="mc-sec">Crack extras</div>' +
       '<div class="mc-togs">' +
@@ -183,8 +184,14 @@
   }
 
   async function watchTick() {
+    try {
+      var inst = (await inv("get_roblox_instances")) || [];
+      var att = 0, ing = false, k;
+      for (k = 0; k < inst.length; k++) { if (inst[k].attached) att++; if (inst[k].in_game) ing = true; }
+      await fsWrite("Config\\crack-agent-obs.json", JSON.stringify({ ts: Date.now(), clients: inst.length, attached: att, in_game: ing }));
+    } catch (e) {}
     var els = document.querySelectorAll('[data-mc="v-watch"]');
-    if (!els.length) return;
+    if (!els.length) { agentTick(); return; }
     var w = null;
     try { w = JSON.parse(await fsRead("Config\\crack-watch.json")); } catch (e) {}
     var now = Date.now() / 1000, txt, cls = "mc-bad";
@@ -194,6 +201,50 @@
       else txt = "not running \u00b7 last check " + fmtAgo(age) + " ago";
     } else txt = "no heartbeat yet";
     for (var i = 0; i < els.length; i++) { els[i].textContent = txt; els[i].className = "mc-v " + cls; }
+    agentTick();
+  }
+
+  async function agentTick() {
+    var els = document.querySelectorAll('[data-mc="v-agent"]');
+    if (!els.length) return;
+    var a = null;
+    try { a = JSON.parse(await fsRead("Config\\crack-agent.json")); } catch (e) {}
+    var now = Date.now() / 1000, txt, cls = "mc-bad";
+    if (a && a.ts) {
+      var age = now - Number(a.ts);
+      if (age > 60) txt = "not running \u00b7 last check " + fmtAgo(age) + " ago";
+      else if (a.status === "ok") { txt = "checked " + fmtAgo(age) + " ago \u00b7 all good"; cls = "mc-ok"; }
+      else if (a.status === "fixed") { txt = "fixed: " + a.summary + (a.case_no ? " (case #" + a.case_no + ")" : "") + " \u00b7 " + fmtAgo(age) + " ago"; cls = "mc-ok"; }
+      else if (a.status === "manual") txt = "needs manual: " + a.summary + " \u00b7 " + fmtAgo(age) + " ago";
+      else txt = a.summary + " \u00b7 checked " + fmtAgo(age) + " ago";
+    } else txt = "no report yet";
+    for (var i = 0; i < els.length; i++) { els[i].textContent = txt; els[i].className = "mc-v " + cls; }
+  }
+
+  async function agentRun(ui) {
+    var log = ui.log, t0 = Date.now(), a = null, i;
+    log("Asking the Crack Agent to check everything\u2026");
+    try { await SET.set_value("crack.agent_run_requested", t0); } catch (e) { log("Could not save the request: " + e, "mc-bad"); return; }
+    for (i = 0; i < 20; i++) {
+      await sleep(1000);
+      try { a = JSON.parse(await fsRead("Config\\crack-agent.json")); } catch (e) { a = null; }
+      if (a && Number(a.ts) * 1000 >= t0 - 1500) break;
+      a = null;
+    }
+    if (!a) { log("The agent is busy or the auto-patch is not running.", "mc-bad"); return; }
+    var cs = a.cases || [], j;
+    for (i = 0; i < cs.length; i++) if (cs[i].state !== "ok" && cs[i].state !== "fixed") {
+      log((cs[i].title || cs[i].id) + ": " + (cs[i].detail || cs[i].state), cs[i].state === "warn" ? "mc-bad" : "");
+      var sp = cs[i].steps || [];
+      for (j = 0; j < sp.length; j++) log((j + 1) + ". " + sp[j]);
+    }
+    if (a.status === "ok") log("Agent: all good (" + (a.checks || 10) + " checks).", "mc-ok");
+    else if (a.status === "fixed") log("Agent fixed it: " + a.summary + (a.case_no ? " (case #" + a.case_no + ")" : ""), "mc-ok");
+    else if (a.status === "manual") log("Agent needs a manual fix: " + a.summary, "mc-bad");
+    else log("Agent found something: " + a.summary, "mc-bad");
+    var h = a.history || [];
+    for (i = Math.max(0, h.length - 4); i < h.length; i++) log((h[i].ok ? "\u2713 " : "\u2717 ") + h[i].id + " \u2014 " + h[i].detail, h[i].ok ? "mc-ok" : "mc-bad");
+    agentTick();
   }
 
   async function refreshInfo(root) {
@@ -609,6 +660,7 @@
     on("upd", "click", function () { run(checkUpdate); });
     on("log", "click", function () { if (out) out.innerHTML = ""; showChangelog(ui); });
     on("logs", "click", function () { if (out) out.innerHTML = ""; showLog(ui); });
+    on("agent", "click", function () { run(agentRun); });
     var rb = q("restore"); if (rb) arm(rb, restoreOriginal);
     var ub = q("uninstall"); if (ub) arm(ub, uninstall);
     on("auto", "change", function (el) { setAuto(el.checked); });
@@ -724,7 +776,7 @@
     }
   }
 
-  window.__madiumCrack = { version: VERSION, open: open, close: close, repair: repair, diagnose: diagnose, checkUpdate: checkUpdate, refresh: loadAccounts, hud: hudShow, hudOff: hudRemove, recordClip: recordClip, autoRepair: autoRepair, watchTick: watchTick, showLog: showLog };
+  window.__madiumCrack = { version: VERSION, open: open, close: close, repair: repair, diagnose: diagnose, checkUpdate: checkUpdate, refresh: loadAccounts, hud: hudShow, hudOff: hudRemove, recordClip: recordClip, autoRepair: autoRepair, watchTick: watchTick, showLog: showLog, agentTick: agentTick, agentRun: agentRun };
   if (SET && SET.subscribe) { try { SET.subscribe(function (v) { settings = v || {}; hudSync(); }); } catch (e) {} }
   css();
   loadAccounts();

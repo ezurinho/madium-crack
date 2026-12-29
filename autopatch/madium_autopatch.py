@@ -28,12 +28,17 @@ FAILED = os.path.join(WORK, "autopatch_failed.txt")
 VERSION_FILE = os.path.join(WORK, "crack_version.json")
 POLL_SECONDS = 5
 MAX_BACKUPS = 6
-CRACK_VERSION = "1.19.0"
+CRACK_VERSION = "1.20.0"
 UPDATE_MANIFEST = os.environ.get("MADIUM_UPDATE_URL", "https://github.com/ezurinho/madium-crack/releases/latest/download/version.json")
 UPDATE_EVERY = 3600
 UPDATE_FILES = ("madium_core.py", "madium_autopatch.py", "MadiumAutoPatch.exe", "MadiumPatcher.exe", "Arreglar-Madium.exe")
 SETTINGS_FILE = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Madium", "Config", "settings.json")
 WATCH_FILE = os.path.join(os.path.dirname(SETTINGS_FILE), "crack-watch.json")
+AGENT_FILE = os.path.join(os.path.dirname(SETTINGS_FILE), "crack-agent.json")
+AGENT_OBS_FILE = os.path.join(os.path.dirname(SETTINGS_FILE), "crack-agent-obs.json")
+AGENT_MEMORY_FILE = os.path.join(WORK, "agent_memory.json")
+AGENT_EVERY = 5
+AGENT_TASK = "MadiumAutoPatch"
 ROBLOX_ROOTS = [
     r"C:\Program Files\Roblox\Versions",
     r"C:\Program Files (x86)\Roblox\Versions",
@@ -644,7 +649,9 @@ def process_once(exe_path, state):
         state.update({"exe": exe_path, "sig": sig, "sha256": h, "patched": True, "method": "existing"})
         save_state(state)
         return state
-    patched, method = build_patched(data)
+    patched, method = _agent_ready_for(data), "ready"
+    if patched is None:
+        patched, method = build_patched(data)
     if patched is None:
         log("PATCH FAILED: %s sha=%s reason=%s" % (exe_path, h[:16], method))
         try:
@@ -784,12 +791,13 @@ def _roblox_state():
         vers = info.get("Versions", {})
         sup = vers.get("FileVersion", "")
         folder = vers.get("Roblox", "")
+        software = str(vers.get("Software", "") or "")
         man = json.loads(_http_get(ROBLOX_MANIFEST_URL, 20).decode("utf-8"))
         mver = str(man.get("version", ""))
         files = {f["name"]: f for f in man.get("files", []) if f.get("name")}
         if not sup or not mver or any(n not in files for n in ROBLOX_FILES):
             return None
-        return sup, folder, mver, files
+        return sup, folder, mver, files, software
     except Exception as e:
         now = time.time()
         if now - _INFO_FAIL["ts"] >= 900:
@@ -1130,7 +1138,16 @@ def roblox_watch(state):
     st = _roblox_state()
     if st is None:
         return state
-    sup, sup_folder, mver, files = st
+    sup, sup_folder, mver, files, software = st
+    rf = {n: {"sha256": files[n].get("sha256"), "url": files[n].get("url")} for n in ROBLOX_FILES if n in files}
+    if (state.get("roblox_sup") != sup or state.get("roblox_mver") != mver or state.get("roblox_sup_folder") != sup_folder
+            or state.get("roblox_files") != rf or state.get("madium_software") != software):
+        state["roblox_sup"] = sup
+        state["roblox_mver"] = mver
+        state["roblox_sup_folder"] = sup_folder
+        state["roblox_files"] = rf
+        state["madium_software"] = software
+        save_state(state)
     mc = _core()
     appv = getattr(mc, "MADIUM_VERSION_FALLBACK", "") if mc is not None else ""
     if appv and _ver_gt(mver, appv):
@@ -1306,6 +1323,916 @@ def handle_requests(exe_path):
     return False
 
 
+# ---------------------------------------------------------------------------
+# Crack Agent: watches the PC every few seconds, plans, acts, verifies, rolls
+# back when a fix makes things worse, and learns which fix works per symptom.
+# ---------------------------------------------------------------------------
+AGENT_EVERY = 5
+AGENT_TASK = "MadiumAutoPatch"
+AGENT_READY_FILE = os.path.join(WORK, "anticipate.json")
+AGENT_READY_DIR = os.path.join(WORK, "ready")
+AGENT_BACKUP_DIR = os.path.join(WORK, "agent_backups")
+MADIUM_EXE_URL = "https://165.245.199.89/ui/Madium.exe"
+AGENT_STEPS = {
+    "attach_stuck": ["Close Roblox (Alt+F4 or Task Manager).", "Open Madium and press Launch Roblox (or Ctrl+Shift+R).", "If it still says connecting, open the Crack panel and press Diagnose."],
+    "task_missing": ["Run Installer-1.1.2-crack.exe again; it registers the MadiumAutoPatch task.", "Or run in a terminal: schtasks /Create /TN MadiumAutoPatch /XML \"%LOCALAPPDATA%\\Madium\\AutoPatch\\madium-autopatch-task.xml\" /F"],
+    "exe_missing": ["Run Installer-1.1.2-crack.exe again; it puts a patched Madium.exe back.", "Add %LOCALAPPDATA%\\Madium to the antivirus exclusions."],
+    "roblox_patch": ["Open Madium, go to Versions and press Install into Roblox for the supported build.", "Or run Arreglar-Madium.exe."],
+    "old_roblox": ["Close Roblox and Madium, then run Arreglar-Madium.exe; it removes old Roblox versions."],
+    "mei_leftovers": ["Delete the old _MEI folders in %TEMP% (Disk Cleanup works too)."],
+    "hosts_block": ["Open Notepad as admin, edit C:\\Windows\\System32\\drivers\\etc\\hosts and remove the setup.rbxcdn.com lines.", "Or turn Block Roblox updates off in the Crack panel."],
+    "app_update": ["Open Madium and let it update itself; the crack re-patches it.", "If the new Madium needs a crack update, wait for the next release (Check for update in the Crack panel)."],
+    "anticipate": ["Wait for the next Madium Crack release (Check for update in the Crack panel). The patched app keeps working with the old Roblox build."],
+    "roblox_missing": ["Open Madium, go to Versions and install or repair the Roblox build.", "Or turn Auto-repair Roblox on in the Crack panel."],
+    "roblox_blocked": ["Turn Block Roblox updates off in the Crack panel if you want the new Roblox build; Madium may not support it yet."],
+    "defender": ["Open Windows Security, Virus and threat protection, Exclusions and add %LOCALAPPDATA%\\Madium and the Roblox Versions folders."],
+    "defender_quarantine": ["Open Windows Security, Virus and threat protection, Protection history and allow the Madium file.", "Add %LOCALAPPDATA%\\Madium to the exclusions, then run Arreglar-Madium.exe."],
+    "disk": ["Free some space on C: with Disk Cleanup or by deleting old downloads."],
+    "exe_patch": ["Open the Crack panel and press Diagnose, or run Arreglar-Madium.exe."],
+}
+_AGENT_CACHE = {"procs": 0.0, "proc_names": set(), "task": 0.0, "task_info": None, "defender": 0.0, "defender_paths": None,
+                "devents": 0.0, "def_events": None, "disk": 0.0, "disk_free": None, "folders": 0.0, "folder_info": None,
+                "exe": None, "exe_key": None}
+_AGENT_ANTIC = {"busy": False}
+
+
+def _agent_procs():
+    now = time.time()
+    if now - _AGENT_CACHE["procs"] < 8 and _AGENT_CACHE["proc_names"]:
+        return _AGENT_CACHE["proc_names"]
+    names = set()
+    try:
+        r = subprocess.run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, text=True, creationflags=0x08000000, timeout=30)
+        for line in (r.stdout or "").splitlines():
+            i = line.find('","')
+            if line.startswith('"') and i > 1:
+                names.add(line[1:i].lower())
+    except Exception:
+        names = set()
+    if names:
+        _AGENT_CACHE["procs"] = now
+        _AGENT_CACHE["proc_names"] = names
+    return names or _AGENT_CACHE["proc_names"]
+
+
+def _agent_running(name):
+    return name.lower() in _agent_procs()
+
+
+def _agent_task_exe(action):
+    a = (action or "").strip()
+    if a.startswith('"'):
+        j = a.find('"', 1)
+        if j > 1:
+            return a[1:j]
+    p = a.split(" ")[0] if a else ""
+    return p if p.lower().endswith(".exe") else ""
+
+
+def _agent_task_info(force=False):
+    now = time.time()
+    if not force and _AGENT_CACHE["task_info"] is not None and now - _AGENT_CACHE["task"] < 60:
+        return _AGENT_CACHE["task_info"]
+    info = None
+    try:
+        import csv
+        import io
+        r = subprocess.run(["schtasks", "/Query", "/TN", AGENT_TASK, "/FO", "CSV", "/V"], capture_output=True, text=True, creationflags=0x08000000, timeout=30)
+        out = (r.stdout or "").strip()
+        if r.returncode == 0 and out:
+            rows = list(csv.reader(io.StringIO(out)))
+            if len(rows) >= 2:
+                d = dict(zip(rows[0], rows[1]))
+                act = d.get("Task To Run") or ""
+                info = {"exists": True, "enabled": "disabled" not in (d.get("Status") or "").lower(), "action": act, "exe": _agent_task_exe(act)}
+        else:
+            info = {"exists": False, "enabled": False, "action": "", "exe": ""}
+    except Exception:
+        info = None
+    _AGENT_CACHE["task"] = now
+    _AGENT_CACHE["task_info"] = info
+    return info
+
+
+def _agent_defender(force=False):
+    """Paths excluded in Windows Defender (None when there is no exclusions key)."""
+    now = time.time()
+    if not force and now - _AGENT_CACHE["defender"] < 120:
+        return _AGENT_CACHE["defender_paths"]
+    paths = None
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows Defender\Exclusions\Paths") as k:
+            n = winreg.QueryInfoKey(k)[0]
+            paths = []
+            for i in range(n):
+                try:
+                    paths.append(winreg.EnumKey(k, i))
+                except Exception:
+                    break
+    except Exception:
+        paths = None
+    _AGENT_CACHE["defender"] = now
+    _AGENT_CACHE["defender_paths"] = paths
+    return paths
+
+
+def _agent_defender_events(force=False):
+    """Recent Defender detection events that mention Madium or Roblox."""
+    now = time.time()
+    if not force and now - _AGENT_CACHE["devents"] < 120:
+        return _AGENT_CACHE["def_events"]
+    res = None
+    try:
+        r = subprocess.run(["wevtutil", "qe", "Microsoft-Windows-Windows Defender/Operational",
+                            "/q:*[System[(EventID=1116 or EventID=1117)]]", "/c:8", "/rd:true", "/f:text"],
+                           capture_output=True, text=True, creationflags=0x08000000, timeout=30)
+        if r.returncode == 0:
+            res = []
+            for block in (r.stdout or "").split("Event ID:")[1:]:
+                low = block.lower()
+                if "madium" not in low and "robloxplayerbeta" not in low:
+                    continue
+                res.append({"id": block.strip().split()[0], "text": " ".join(block.split())[:220]})
+            res = res[:3]
+    except Exception:
+        res = None
+    _AGENT_CACHE["devents"] = now
+    _AGENT_CACHE["def_events"] = res
+    return res
+
+
+def _agent_disk():
+    now = time.time()
+    if now - _AGENT_CACHE["disk"] < 120 and _AGENT_CACHE["disk_free"] is not None:
+        return _AGENT_CACHE["disk_free"]
+    try:
+        free = shutil.disk_usage(WORK).free
+    except Exception:
+        free = None
+    _AGENT_CACHE["disk"] = now
+    _AGENT_CACHE["disk_free"] = free
+    return free
+
+
+def _agent_folders(force=False):
+    now = time.time()
+    if not force and now - _AGENT_CACHE["folders"] < 15 and _AGENT_CACHE["folder_info"] is not None:
+        return _AGENT_CACHE["folder_info"]
+    out = []
+    for folder in _roblox_folders():
+        fv = _file_version(os.path.join(folder, "RobloxPlayerBeta.exe")) or ""
+        mv = ""
+        try:
+            with open(os.path.join(folder, "Madium.version"), "r", encoding="utf-8", errors="replace") as f:
+                mv = f.read().strip()
+        except Exception:
+            pass
+        out.append({"path": folder, "name": os.path.basename(folder), "fv": fv, "mver": mv,
+                    "dll": os.path.isfile(os.path.join(folder, "Madium.dll"))})
+    _AGENT_CACHE["folders"] = now
+    _AGENT_CACHE["folder_info"] = out
+    return out
+
+
+def _agent_exe(exe_path):
+    try:
+        st = os.stat(exe_path)
+    except Exception:
+        return {"path": exe_path, "exists": False, "patched": False, "build": ""}
+    key = "%s:%d:%d" % (exe_path, st.st_size, st.st_mtime_ns)
+    if _AGENT_CACHE["exe_key"] == key and _AGENT_CACHE["exe"]:
+        return _AGENT_CACHE["exe"]
+    info = {"path": exe_path, "exists": True, "size": st.st_size, "patched": False, "build": ""}
+    try:
+        data = open(exe_path, "rb").read()
+        info["patched"] = is_patched(data)
+        mc = _core()
+        if mc is not None:
+            try:
+                info["build"] = mc.app_build(data)
+            except Exception:
+                pass
+            try:
+                v = mc.verify(data)
+                info["lifetime"] = bool(v.get("lifetime_text"))
+                info["brand"] = bool(v.get("brand_text"))
+                info["version_text"] = bool(v.get("version_text"))
+                info["crack_ui"] = bool(v.get("crack_ui"))
+            except Exception:
+                pass
+    except Exception as e:
+        info["error"] = str(e)
+    _AGENT_CACHE["exe_key"] = key
+    _AGENT_CACHE["exe"] = info
+    return info
+
+
+def _agent_mei():
+    """Leftover PyInstaller _MEI temp folders older than one hour."""
+    out = []
+    tmp = os.environ.get("TEMP") or os.environ.get("TMP") or ""
+    own = getattr(sys, "_MEIPASS", None)
+    own = os.path.normcase(os.path.abspath(own)) if own else ""
+    now = time.time()
+    try:
+        names = os.listdir(tmp)
+    except Exception:
+        return out
+    for n in names:
+        if not n.startswith("_MEI"):
+            continue
+        p = os.path.join(tmp, n)
+        try:
+            if not os.path.isdir(p):
+                continue
+            if own and os.path.normcase(os.path.abspath(p)) == own:
+                continue
+            if now - os.path.getmtime(p) < 3600:
+                continue
+            out.append(p)
+        except Exception:
+            pass
+    return out
+
+
+def _agent_panel_obs(now):
+    try:
+        with open(AGENT_OBS_FILE, "r", encoding="utf-8") as f:
+            o = json.load(f)
+        ts = float(o.get("ts") or 0) / 1000.0
+        if 0 <= now - ts <= 25:
+            return {"fresh": True, "clients": int(o.get("clients") or 0), "attached": int(o.get("attached") or 0),
+                    "in_game": bool(o.get("in_game")), "ts": ts}
+    except Exception:
+        pass
+    return {"fresh": False, "clients": 0, "attached": 0, "in_game": False, "ts": 0}
+
+
+def _agent_ready():
+    try:
+        with open(AGENT_READY_FILE, "r", encoding="utf-8") as f:
+            a = json.load(f)
+        return a if isinstance(a, dict) else None
+    except Exception:
+        return None
+
+
+def _agent_ready_for(data):
+    """The pre-built patched exe when the official one matches a ready file."""
+    try:
+        a = _agent_ready()
+        if not a or not a.get("patchable") or not a.get("file") or a.get("sha") != sha256(data):
+            return None
+        if not os.path.isfile(a["file"]):
+            return None
+        out = open(a["file"], "rb").read()
+        if sha256(out) != a.get("patched_sha"):
+            return None
+        mc = _core()
+        if mc is not None and not (mc.is_patched(out) and mc.has_version_text(out) and mc.has_crack_ui(out)):
+            return None
+        return out
+    except Exception:
+        return None
+
+
+def _agent_anticipate_worker(ver):
+    try:
+        data = _http_get(MADIUM_EXE_URL, 300)
+        h = sha256(data)
+        mc = _core()
+        if mc is None:
+            out, notes = None, "madium_core.py not found"
+        else:
+            out, notes = mc.build_full(data)
+        res = {"ver": ver, "ts": time.time(), "sha": h, "patchable": out is not None, "why": "" if out is not None else str(notes)[:160]}
+        if out is not None:
+            try:
+                os.makedirs(AGENT_READY_DIR, exist_ok=True)
+                path = os.path.join(AGENT_READY_DIR, "Madium-%s-%s.exe" % (ver, sha256(out)[:12]))
+                tmp = path + ".new"
+                with open(tmp, "wb") as f:
+                    f.write(out)
+                os.replace(tmp, path)
+                res["file"] = path
+                res["patched_sha"] = sha256(out)
+            except Exception as e:
+                res["why"] = "could not save the ready file: %s" % e
+        tmp = AGENT_READY_FILE + ".new"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(res, f)
+        os.replace(tmp, AGENT_READY_FILE)
+        log("AGENT anticipate Madium %s: %s" % (ver, ("patch ready -> " + os.path.basename(res.get("file") or "")) if res.get("patchable") else ("needs a crack port (" + res.get("why", "") + ")")))
+    except Exception as e:
+        try:
+            with open(AGENT_READY_FILE, "w", encoding="utf-8") as f:
+                json.dump({"ver": ver, "ts": time.time(), "patchable": None, "why": str(e)[:160]}, f)
+        except Exception:
+            pass
+    finally:
+        _AGENT_ANTIC["busy"] = False
+
+
+def _agent_mem_load():
+    try:
+        with open(AGENT_MEMORY_FILE, "r", encoding="utf-8") as f:
+            m = json.load(f)
+        if isinstance(m, dict):
+            m.setdefault("cases", {})
+            m.setdefault("history", [])
+            m.setdefault("seq", 0)
+            m.setdefault("fixes", 0)
+            return m
+    except Exception:
+        pass
+    return {"seq": 0, "fixes": 0, "cases": {}, "history": []}
+
+
+def _agent_mem_save(mem):
+    try:
+        mem["history"] = mem.get("history", [])[-40:]
+        tmp = AGENT_MEMORY_FILE + ".new"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(mem, f, indent=1)
+        os.replace(tmp, AGENT_MEMORY_FILE)
+    except Exception:
+        pass
+
+
+def _agent_pick(mem, cid, candidates):
+    """Fixes for a symptom, best historical success first; a fix that failed twice is dropped."""
+    c = mem["cases"].get(cid, {})
+    fx = c.get("fixes", {})
+    ranked = []
+    for i, name in enumerate(candidates):
+        s = fx.get(name, {})
+        if int(s.get("fail", 0)) >= 2:
+            continue
+        ok = int(s.get("ok", 0))
+        fail = int(s.get("fail", 0))
+        rate = (ok + 1.0) / (ok + fail + 2.0)
+        ranked.append((-ok, -rate, i, name))
+    ranked.sort()
+    return [r[3] for r in ranked]
+
+
+def _agent_can(mem, cid, now):
+    c = mem["cases"].get(cid, {})
+    if c.get("manual"):
+        if float(c.get("skip_until", 0)) > now:
+            return False
+        c["manual"] = False
+        for v in c.get("fixes", {}).values():
+            v["fail"] = 0
+        c["cooldown_until"] = 0
+    return float(c.get("cooldown_until", 0)) <= now
+
+
+def _agent_state(mem, cid, now):
+    c = mem["cases"].get(cid, {})
+    return "manual" if c.get("manual") and float(c.get("skip_until", 0)) > now else "warn"
+
+
+def _agent_record(mem, cid, fix, ok, detail, candidates, now):
+    c = mem["cases"].setdefault(cid, {})
+    c.setdefault("fixes", {})
+    s = c["fixes"].setdefault(fix, {})
+    c["last_ts"] = now
+    c["last"] = "ok" if ok else "fail"
+    s["last_ts"] = now
+    if ok:
+        s["ok"] = int(s.get("ok", 0)) + 1
+        s.setdefault("fail", 0)
+        c["cooldown_until"] = now + 45
+        c["manual"] = False
+        mem["seq"] = int(mem.get("seq", 0)) + 1
+        mem["fixes"] = int(mem.get("fixes", 0)) + 1
+        mem["last_case"] = {"n": mem["seq"], "id": cid, "fix": fix, "ts": now, "ok": True, "detail": detail[:160]}
+        log("AGENT FIXED %s (case #%d, fix=%s): %s" % (cid, mem["seq"], fix, detail[:200]))
+    else:
+        s["fail"] = int(s.get("fail", 0)) + 1
+        s.setdefault("ok", 0)
+        c["cooldown_until"] = now + 90
+        left = [n for n in candidates if int(c["fixes"].get(n, {}).get("fail", 0)) < 2]
+        if not left:
+            c["manual"] = True
+            c["skip_until"] = now + 6 * 3600
+            log("AGENT GAVE UP %s: every fix failed twice (%s)" % (cid, detail[:160]))
+        else:
+            log("AGENT fix failed %s (fix=%s, %d more to try): %s" % (cid, fix, len(left), detail[:200]))
+    mem["history"].append({"ts": now, "n": mem.get("seq", 0) if ok else 0, "id": cid, "fix": fix, "ok": bool(ok), "detail": detail[:160]})
+    return c
+
+
+def _agent_apply(mem, cid, fixname, res, candidates, now):
+    ok = bool(res.get("ok"))
+    detail = str(res.get("detail") or "")
+    if not ok and res.get("rollback"):
+        try:
+            res["rollback"]()
+            detail += " (rolled back)"
+        except Exception:
+            pass
+    _agent_record(mem, cid, fixname, ok, detail, candidates, now)
+    return ok, detail
+
+
+def _agent_kill_roblox():
+    try:
+        subprocess.run(["taskkill", "/IM", "RobloxPlayerBeta.exe", "/F"], capture_output=True, creationflags=0x08000000, timeout=30)
+    except Exception:
+        pass
+    for _ in range(10):
+        if not _agent_running("RobloxPlayerBeta.exe"):
+            return True
+        time.sleep(0.5)
+    return not _agent_running("RobloxPlayerBeta.exe")
+
+
+def _agent_launch_roblox(folder):
+    rp = os.path.join(folder, "RobloxPlayerBeta.exe")
+    if not os.path.isfile(rp):
+        return False
+    subprocess.Popen([rp], cwd=folder, creationflags=0x08000000, close_fds=True, env=_child_env())
+    return True
+
+
+def _agent_fix_relaunch(obs):
+    folder = obs.get("patched_folder")
+    if not folder:
+        return {"ok": False, "detail": "no patched Roblox folder to start", "why": "the client is not attached"}
+    if not obs.get("madium_run"):
+        return {"ok": False, "detail": "Madium is not open", "why": "the client is not attached"}
+    if not os.path.isfile(os.path.join(folder, "RobloxPlayerBeta.exe")):
+        return {"ok": False, "detail": "RobloxPlayerBeta.exe is missing in " + os.path.basename(folder), "why": "the client is not attached"}
+    if not _agent_kill_roblox():
+        return {"ok": False, "detail": "could not close Roblox", "why": "the client is not attached"}
+    _AGENT_CACHE["procs"] = 0.0
+    time.sleep(0.8)
+    try:
+        if not _agent_launch_roblox(folder):
+            return {"ok": False, "detail": "could not start Roblox", "why": "the client is not attached"}
+    except Exception as e:
+        return {"ok": False, "detail": "could not start Roblox: %s" % e, "why": "the client is not attached"}
+    return {"ok": True, "detail": "closed Roblox and started it again from " + os.path.basename(folder), "why": "the client was not attached to Madium"}
+
+
+def _agent_fix_restart_madium(obs):
+    folder = obs.get("patched_folder")
+    exe = obs.get("exe_path") or EXE
+    if not folder or not os.path.isfile(os.path.join(folder, "RobloxPlayerBeta.exe")):
+        return {"ok": False, "detail": "no patched Roblox folder to start", "why": "the client is not attached"}
+    _agent_kill_roblox()
+    try:
+        subprocess.run(["taskkill", "/IM", "Madium.exe", "/F"], capture_output=True, creationflags=0x08000000, timeout=30)
+    except Exception:
+        pass
+    time.sleep(2.0)
+    if os.path.isfile(exe):
+        try:
+            subprocess.Popen([exe], cwd=os.path.dirname(exe), creationflags=0x08000000, close_fds=True, env=_child_env())
+        except Exception as e:
+            return {"ok": False, "detail": "could not open Madium: %s" % e, "why": "the client is not attached"}
+        time.sleep(7.0)
+    _AGENT_CACHE["procs"] = 0.0
+    try:
+        if not _agent_launch_roblox(folder):
+            return {"ok": False, "detail": "could not start Roblox", "why": "the client is not attached"}
+    except Exception as e:
+        return {"ok": False, "detail": "could not start Roblox: %s" % e, "why": "the client is not attached"}
+    return {"ok": True, "detail": "restarted Madium and Roblox from " + os.path.basename(folder), "why": "the client was not attached to Madium"}
+
+
+def _agent_fix_old_roblox(obs):
+    old = obs.get("old_folders") or []
+    moved = []
+    for f in old:
+        dst = os.path.join(os.path.dirname(f["path"]), "agent_old_" + f["name"])
+        try:
+            if os.path.isdir(dst):
+                shutil.rmtree(dst, ignore_errors=True)
+            os.rename(f["path"], dst)
+            moved.append((f["path"], dst))
+        except Exception:
+            pass
+    _AGENT_CACHE["folders"] = 0.0
+
+    def rb():
+        for src, dst in moved:
+            try:
+                if os.path.isdir(dst) and not os.path.isdir(src):
+                    os.rename(dst, src)
+            except Exception:
+                pass
+        _AGENT_CACHE["folders"] = 0.0
+
+    left = [f for f in _agent_folders(force=True) if f["fv"] and f["name"].lower() != obs["sup_folder"].lower() and f["fv"] != obs["sup"]]
+    if left or not moved:
+        rb()
+        return {"ok": False, "detail": "could not remove %d old Roblox version(s)" % len(left), "why": "old Roblox versions are still there", "rollback": None}
+    freed = 0
+    for src, dst in moved:
+        try:
+            for dp, dn, fn in os.walk(dst):
+                for n in fn:
+                    try:
+                        freed += os.path.getsize(os.path.join(dp, n))
+                    except Exception:
+                        pass
+            shutil.rmtree(dst, ignore_errors=True)
+        except Exception:
+            pass
+    return {"ok": True, "detail": "removed %d old Roblox version(s), freed %.0f MB" % (len(moved), freed / 1048576.0), "why": "Roblox had old versions that Madium does not support"}
+
+
+def _agent_fix_roblox_patch(obs):
+    files = obs["files"]
+    match = obs.get("sup_match") or []
+    why = "the Madium files in the Roblox folder were missing or wrong"
+    try:
+        payload = {}
+        for n in ROBLOX_FILES:
+            data = _http_get(files[n]["url"], 300)
+            if sha256(data) != files[n].get("sha256"):
+                return {"ok": False, "detail": "the download of %s did not match its hash" % n, "why": why}
+            payload[n] = data
+        for f in match:
+            _roblox_patch_folder(f["path"], obs["mver"], files, payload)
+        _AGENT_CACHE["folders"] = 0.0
+        ok = all(_roblox_patched(f["path"], obs["mver"], files) for f in match)
+    except Exception as e:
+        return {"ok": False, "detail": str(e)[:160], "why": why}
+    if ok:
+        return {"ok": True, "detail": "put the Madium files back in %d Roblox folder(s)" % len(match), "why": why}
+
+    def rb():
+        for f in match:
+            try:
+                old = os.path.join(f["path"], "RobloxPlayerBeta_old.dll")
+                if os.path.isfile(old):
+                    shutil.copyfile(old, os.path.join(f["path"], "RobloxPlayerBeta.dll"))
+                for n in ("Madium.version", "Madium.dll"):
+                    p = os.path.join(f["path"], n)
+                    if os.path.isfile(p):
+                        os.remove(p)
+            except Exception:
+                pass
+        _AGENT_CACHE["folders"] = 0.0
+
+    return {"ok": False, "detail": "the Madium files did not verify after patching", "why": why, "rollback": rb}
+
+
+def _agent_fix_exe_missing(obs):
+    backup = obs.get("exe_backup")
+    exe_path = obs["exe_path"]
+    why = "Madium.exe was missing (antivirus or a bad update)"
+    if not backup:
+        return {"ok": False, "detail": "there is no backup of Madium.exe", "why": why}
+    try:
+        os.makedirs(os.path.dirname(exe_path), exist_ok=True)
+        tmp = exe_path + ".new"
+        with open(backup, "rb") as src, open(tmp, "wb") as dst:
+            dst.write(src.read())
+        os.replace(tmp, exe_path)
+    except Exception as e:
+        return {"ok": False, "detail": str(e)[:160], "why": why}
+    state = obs["state"]
+    state["sig"] = None
+    state["sha256"] = None
+    process_once(exe_path, state)
+    _AGENT_CACHE["exe_key"] = None
+    e2 = _agent_exe(exe_path)
+    if e2.get("exists") and e2.get("patched"):
+        return {"ok": True, "detail": "restored Madium.exe from %s and patched it" % os.path.basename(backup), "why": why}
+    return {"ok": False, "detail": "Madium.exe was restored but could not be patched", "why": why}
+
+
+def _agent_fix_task(obs):
+    exe_path = obs["exe_path"]
+    why = "the MadiumAutoPatch task was missing, disabled or pointed to a missing file"
+    xml = os.path.join(WORK, "madium-autopatch-task.xml")
+    if os.path.isfile(xml):
+        _schtasks(["/Create", "/TN", AGENT_TASK, "/XML", xml, "/F"])
+        if _agent_task_info(force=True) and _agent_task_info().get("exists") and _agent_task_info().get("enabled"):
+            return {"ok": True, "detail": "registered the MadiumAutoPatch task again from its XML", "why": why}
+    frozen = os.path.join(WORK, "MadiumAutoPatch.exe")
+    if os.path.isfile(frozen):
+        _schtasks(["/Create", "/TN", AGENT_TASK, "/TR", '"%s" --exe "%s"' % (frozen, exe_path), "/SC", "ONLOGON", "/RL", "LIMITED", "/F"])
+        if _agent_task_info(force=True) and _agent_task_info().get("exists") and _agent_task_info().get("enabled"):
+            return {"ok": True, "detail": "created the MadiumAutoPatch task (runs at logon)", "why": why}
+    return {"ok": False, "detail": "schtasks could not register the task", "why": why}
+
+
+def _agent_fix_hosts(obs):
+    why = "the Roblox update block was on while it should be off"
+    try:
+        with open(HOSTS_FILE, "r", encoding="utf-8", errors="replace") as f:
+            before = f.read()
+        os.makedirs(AGENT_BACKUP_DIR, exist_ok=True)
+        with open(os.path.join(AGENT_BACKUP_DIR, "hosts.bak"), "w", encoding="utf-8") as f:
+            f.write(before)
+    except Exception:
+        before = None
+    _hosts_sync()
+    if not _hosts_marked():
+        return {"ok": True, "detail": "removed the Roblox update block from hosts", "why": why}
+    return {"ok": False, "detail": "the hosts file needs admin to edit", "why": why}
+
+
+def _agent_fix_mei(obs):
+    mei = obs.get("mei") or []
+    why = "PyInstaller left temp folders behind"
+    removed = 0
+    for p in mei:
+        try:
+            shutil.rmtree(p)
+            if not os.path.isdir(p):
+                removed += 1
+        except Exception:
+            pass
+    if not _agent_mei():
+        return {"ok": True, "detail": "removed %d leftover temp folder(s)" % removed, "why": why}
+    return {"ok": False, "detail": "leftover temp folders are still there", "why": why}
+
+
+AGENT_FIXES = {
+    "attach_stuck": [_agent_fix_relaunch, _agent_fix_restart_madium],
+    "old_roblox": [_agent_fix_old_roblox],
+    "roblox_patch": [_agent_fix_roblox_patch],
+    "exe_missing": [_agent_fix_exe_missing],
+    "task_missing": [_agent_fix_task],
+    "hosts_block": [_agent_fix_hosts],
+    "mei_leftovers": [_agent_fix_mei],
+}
+
+
+def agent_tick(state, force=False):
+    now = time.time()
+    if not force and now - state.get("agent_check", 0) < AGENT_EVERY:
+        return state
+    state["agent_check"] = now
+    mem = _agent_mem_load()
+    exe_path = state.get("exe") or EXE
+    st = _settings()
+    madium_run = _agent_running("Madium.exe")
+    roblox_run = _agent_running("RobloxPlayerBeta.exe")
+    folders = _agent_folders()
+    sup = state.get("roblox_sup") or ""
+    mver = state.get("roblox_mver") or ""
+    sup_folder = state.get("roblox_sup_folder") or ""
+    files = state.get("roblox_files") or {}
+    handler = _get_handler()
+    panel = _agent_panel_obs(now)
+    sup_match = [f for f in folders if sup and (f["fv"] == sup or f["name"].lower() == sup_folder.lower())]
+    patched_folder = None
+    if sup and mver and "Madium.dll" in files:
+        for f in sup_match:
+            if _roblox_patched(f["path"], mver, files):
+                if not patched_folder or os.path.normcase(f["path"]) in os.path.normcase(handler or ""):
+                    patched_folder = f["path"]
+    old_folders = []
+    if not roblox_run and sup and sup_folder:
+        keep_str = os.path.normcase((handler or "") + " " + str(st.get("roblox.install_path") or ""))
+        for f in folders:
+            if f["name"].lower() == sup_folder.lower() or f["fv"] == sup or not f["fv"]:
+                continue
+            if os.path.normcase(f["path"]) in keep_str:
+                continue
+            old_folders.append(f)
+    exe_backup = None
+    if os.path.isfile(exe_path + ".orig"):
+        exe_backup = exe_path + ".orig"
+    else:
+        try:
+            cands = [os.path.join(BACKUP_DIR, n) for n in os.listdir(BACKUP_DIR) if n.lower().endswith(".exe.orig")]
+            cands = [p for p in cands if os.path.isfile(p)]
+            if cands:
+                exe_backup = max(cands, key=os.path.getmtime)
+        except Exception:
+            exe_backup = None
+    obs = {"now": now, "state": state, "exe_path": exe_path, "exe": _agent_exe(exe_path), "exe_backup": exe_backup,
+           "madium_run": madium_run, "roblox_run": roblox_run, "folders": folders, "sup": sup, "mver": mver,
+           "sup_folder": sup_folder, "files": files, "handler": handler, "panel": panel, "settings": st,
+           "hosts": _hosts_marked(), "patched_folder": patched_folder, "sup_match": sup_match, "old_folders": old_folders,
+           "mei": _agent_mei()}
+    cases = []
+    fixed = []
+    pending = mem.get("pending")
+
+    def add_case(cid, title, detail="", fix="", state_="warn"):
+        cases.append({"id": cid, "title": title, "state": state_, "detail": detail, "fix": fix, "steps": AGENT_STEPS.get(cid, []) if state_ != "fixed" else []})
+
+    def run_case(cid, title, detected, fn_map, why_default=""):
+        if not detected:
+            return False
+        cands = list(fn_map.keys())
+        if not _agent_can(mem, cid, now):
+            add_case(cid, title, "needs a manual fix" if _agent_state(mem, cid, now) == "manual" else "waiting to retry", "", _agent_state(mem, cid, now))
+            return False
+        ranked = _agent_pick(mem, cid, cands)
+        if not ranked:
+            c = mem["cases"].setdefault(cid, {})
+            c["manual"] = True
+            c["skip_until"] = now + 6 * 3600
+            add_case(cid, title, "no fix left to try", "", "manual")
+            return False
+        name = ranked[0]
+        try:
+            res = fn_map[name](obs)
+        except Exception as e:
+            res = {"ok": False, "detail": str(e)[:160]}
+        ok, detail = _agent_apply(mem, cid, name, res, cands, now)
+        if ok:
+            fixed.append((cid, name, detail))
+            add_case(cid, title, detail, name, "fixed")
+        else:
+            add_case(cid, title, detail or why_default or "the fix did not work", name, _agent_state(mem, cid, now))
+        return ok
+
+    if pending:
+        cid = pending.get("id")
+        pcands = list(AGENT_FIXES.get(cid) or [pending.get("fix")])
+        if panel["fresh"] and panel["clients"] > 0 and panel["attached"] > 0:
+            _agent_record(mem, cid, pending.get("fix"), True, "client attached after the fix", pcands, now)
+            fixed.append((cid, pending.get("fix"), "client attached after the fix"))
+            mem.pop("pending", None)
+        elif now > float(pending.get("deadline", 0)):
+            _agent_record(mem, cid, pending.get("fix"), False, "client still not attached after the fix", pcands, now)
+            mem.pop("pending", None)
+            add_case(cid, "Roblox client not attached", "still not attached after the fix", pending.get("fix"), _agent_state(mem, cid, now))
+        else:
+            add_case(cid, "Roblox client not attached", "waiting for the client to attach", pending.get("fix"), "warn")
+
+    # 1. Madium.exe missing: restore the backup and patch it again.
+    if not obs["exe"]["exists"]:
+        cid = "exe_missing"
+        if run_case(cid, "Madium.exe", True, {"restore_backup": _agent_fix_exe_missing}, "Madium.exe is missing"):
+            pass
+        elif not cases or cases[-1]["id"] != cid:
+            add_case(cid, "Madium.exe", "Madium.exe is missing and there is no backup", "", "manual")
+
+    # 2. Scheduled task missing, disabled or pointing to a missing file.
+    tinfo = _agent_task_info()
+    if tinfo is not None:
+        broken = (not tinfo.get("exists")) or (not tinfo.get("enabled")) or (bool(tinfo.get("exe")) and not os.path.isfile(tinfo["exe"]))
+        if broken:
+            if not run_case("task_missing", "Auto-patch task", True, {"task_fix": _agent_fix_task}, "the MadiumAutoPatch task is missing or disabled"):
+                pass
+
+    # 3. Supported Roblox folder present but the Madium files are missing or wrong.
+    if sup and mver and files and "Madium.dll" in files and sup_match and not any(_roblox_patched(f["path"], mver, files) for f in sup_match):
+        if now - float(state.get("roblox_check", 0)) > 20:
+            run_case("roblox_patch", "Roblox files", True, {"download_patch": _agent_fix_roblox_patch}, "the Madium files are missing in the Roblox folder")
+        else:
+            add_case("roblox_patch", "Roblox files", "the Madium files are missing in the Roblox folder", "download_patch", _agent_state(mem, "roblox_patch", now))
+
+    # 4. Leftover PyInstaller temp folders.
+    if obs["mei"]:
+        run_case("mei_leftovers", "Temp folders", True, {"clean_mei": _agent_fix_mei}, "%d leftover temp folder(s)" % len(obs["mei"]))
+
+    # 5. Old or unsupported Roblox versions (only when Roblox is closed).
+    if old_folders:
+        run_case("old_roblox", "Old Roblox versions", True, {"delete_old": _agent_fix_old_roblox}, "%d old Roblox version(s) left" % len(old_folders))
+
+    # 6. Roblox client running but not attached to Madium.
+    cid = "attach_stuck"
+    if not (pending and pending.get("id") == cid):
+        if panel["fresh"] and panel["clients"] > 0 and panel["attached"] == 0 and not panel["in_game"]:
+            seen = mem.get("attach") or {}
+            if not seen.get("since") or seen.get("clients") != panel["clients"]:
+                seen = {"since": now, "clients": panel["clients"]}
+                mem["attach"] = seen
+            stt = None
+            try:
+                stt = _roblox_stats()
+            except Exception:
+                stt = None
+            fresh_tel = bool(stt and stt.get("tel_ts") and now - float(stt["tel_ts"]) < 180)
+            if fresh_tel:
+                add_case(cid, "Roblox client not attached", "client not attached but a game is running", "", "warn")
+            elif now - float(seen.get("since", now)) >= 10:
+                if not _agent_can(mem, cid, now):
+                    add_case(cid, "Roblox client not attached", "needs a manual fix" if _agent_state(mem, cid, now) == "manual" else "waiting to retry", "", _agent_state(mem, cid, now))
+                else:
+                    fn_map = {"relaunch_roblox": _agent_fix_relaunch, "restart_madium": _agent_fix_restart_madium}
+                    ranked = _agent_pick(mem, cid, list(fn_map.keys()))
+                    if not ranked:
+                        mc_ = mem["cases"].setdefault(cid, {})
+                        mc_["manual"] = True
+                        mc_["skip_until"] = now + 6 * 3600
+                        add_case(cid, "Roblox client not attached", "no fix left to try", "", "manual")
+                    else:
+                        name = ranked[0]
+                        try:
+                            res = fn_map[name](obs)
+                        except Exception as e:
+                            res = {"ok": False, "detail": str(e)[:160]}
+                        if res.get("ok"):
+                            mem["pending"] = {"id": cid, "fix": name, "ts": now, "deadline": now + 40}
+                            log("AGENT acting on %s: %s (%s)" % (cid, res.get("detail"), res.get("why")))
+                            add_case(cid, "Roblox client not attached", res.get("detail") or "", name, "warn")
+                        else:
+                            ok, detail = _agent_apply(mem, cid, name, res, list(fn_map.keys()), now)
+                            add_case(cid, "Roblox client not attached", detail, name, _agent_state(mem, cid, now))
+            else:
+                add_case(cid, "Roblox client not attached", "client not attached, watching", "", "warn")
+        else:
+            mem.pop("attach", None)
+
+    # 7. hosts update block on while it should be off.
+    block_off = st.get("crack.block_updates") is False
+    p = st.get("crack.block_pause")
+    paused = isinstance(p, (int, float)) and not isinstance(p, bool) and p > now
+    downloading = bool(st.get("crack.roblox_missing")) or bool(st.get("crack.app_pending"))
+    if obs["hosts"] and (block_off or paused or downloading):
+        run_case("hosts_block", "Roblox update block", True, {"unblock_hosts": _agent_fix_hosts}, "the hosts block is on while it should be off")
+
+    # 8. Anticipation: a newer Madium is out. Get the patch ready or say it clearly.
+    sw = state.get("madium_software") or ""
+    appv = ""
+    try:
+        mc0 = _core()
+        appv = getattr(mc0, "MADIUM_VERSION_FALLBACK", "") if mc0 is not None else ""
+    except Exception:
+        appv = ""
+    antic = _agent_ready()
+    if sw and appv and _ver_gt(sw, appv):
+        if (not antic or antic.get("ver") != sw) and not _AGENT_ANTIC["busy"] and now - float(state.get("anticipate_check", 0)) > 600:
+            state["anticipate_check"] = now
+            _AGENT_ANTIC["busy"] = True
+            import threading
+            threading.Thread(target=_agent_anticipate_worker, args=(sw,), name="crack-anticipate", daemon=True).start()
+        if antic and antic.get("ver") == sw:
+            if antic.get("patchable") is False:
+                add_case("anticipate", "Madium update", "Madium %s is out and this crack cannot patch it yet" % sw, "", "warn")
+            elif antic.get("patchable"):
+                add_case("anticipate", "Madium update", "Madium %s is out: the crack is ready for it and applies when Madium updates" % sw, "", "warn")
+            else:
+                add_case("anticipate", "Madium update", "Madium %s is out: checking if the crack can patch it" % sw, "", "warn")
+        else:
+            add_case("anticipate", "Madium update", "Madium %s is out: checking if the crack can patch it" % sw, "", "warn")
+
+    # 9. Things the agent only reports.
+    ex = obs["exe"]
+    if ex["exists"] and not (ex.get("patched") and ex.get("lifetime") and ex.get("brand") and ex.get("version_text") and ex.get("crack_ui")):
+        add_case("exe_patch", "Madium patch", "Madium.exe is not fully patched", "", "warn")
+    appv2 = st.get("crack.app_pending") or state.get("app_blocked") or state.get("app_pending")
+    if appv2:
+        add_case("app_update", "Madium update", "Madium %s is out, waiting for a crack update" % appv2, "", "warn")
+    if st.get("crack.roblox_missing"):
+        add_case("roblox_missing", "Roblox build", "Roblox %s is missing" % ((st["crack.roblox_missing"] or {}).get("supported") or ""), "", "warn")
+    if st.get("crack.roblox_blocked"):
+        rb = st["crack.roblox_blocked"] or {}
+        add_case("roblox_blocked", "Roblox update blocked", "Roblox %s is newer than Madium %s; the patched build is used instead" % (rb.get("version") or "?", sup or "?"), "", "warn")
+    dev = _agent_defender_events()
+    if dev:
+        add_case("defender_quarantine", "Defender quarantine", "Defender flagged a Madium file (%d recent event(s))" % len(dev), "", "warn")
+    dpaths = _agent_defender()
+    if dpaths is not None:
+        madium_dir = os.path.normcase(os.path.dirname(os.path.dirname(exe_path)))
+        need = [madium_dir] + [os.path.normcase(r) for r in ROBLOX_ROOTS if r and os.path.isdir(r)]
+        low = [os.path.normcase(x).rstrip("\\") for x in dpaths]
+        missing = [p for p in need if not any(p == l or p.startswith(l + "\\") or l.startswith(p + "\\") for l in low)]
+        if missing:
+            add_case("defender", "Defender exclusions", "Defender has no exclusion for " + ", ".join(missing), "", "warn")
+    free = _agent_disk()
+    if free is not None and free < 1500 * 1048576:
+        add_case("disk", "Disk space", "only %.1f GB free" % (free / 1073741824.0), "", "warn")
+
+    manuals = [c for c in cases if c["state"] == "manual"]
+    warns = [c for c in cases if c["state"] == "warn"]
+    if manuals:
+        status, summary = "manual", manuals[0]["detail"] or manuals[0]["title"]
+    elif fixed:
+        status = "fixed"
+        summary = fixed[0][2] + (" (+%d more)" % (len(fixed) - 1) if len(fixed) > 1 else "")
+    elif warns:
+        status, summary = "warn", warns[0]["detail"] or warns[0]["title"]
+    else:
+        status, summary = "ok", "all good"
+    lc = mem.get("last_case") or {}
+    out = {"ts": now, "version": CRACK_VERSION, "status": status, "summary": summary,
+           "case_no": lc.get("n") if lc.get("ok") else 0, "case": lc.get("id") if lc.get("ok") else None,
+           "case_ts": lc.get("ts") if lc.get("ok") else None,
+           "fixed": [{"id": c[0], "fix": c[1], "detail": c[2]} for c in fixed],
+           "cases": cases, "history": mem.get("history", [])[-8:], "checks": 12,
+           "fixes": int(mem.get("fixes", 0)), "anticipate": antic,
+           "memory": {k: {"ok": int(v.get("ok", 0)), "fail": int(v.get("fail", 0)),
+                          "fixes": {fn: {"ok": int(s.get("ok", 0)), "fail": int(s.get("fail", 0))} for fn, s in (v.get("fixes") or {}).items()}}
+                      for k, v in mem.get("cases", {}).items()}}
+    try:
+        os.makedirs(os.path.dirname(AGENT_FILE), exist_ok=True)
+        tmp = AGENT_FILE + ".new"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(out, f, indent=1)
+        os.replace(tmp, AGENT_FILE)
+    except Exception:
+        pass
+    _agent_mem_save(mem)
+    return state
+
+
 def main():
     exe_path = EXE
     once = False
@@ -1351,6 +2278,10 @@ def main():
                 _update_settings(**{"crack.update_check_requested": 0})
                 state["update_check"] = 0
                 log("update check requested from the Crack panel")
+            agent_req = bool(_settings().get("crack.agent_run_requested"))
+            if agent_req:
+                _update_settings(**{"crack.agent_run_requested": 0})
+                state["agent_check"] = 0
             state = process_once(exe_path, state)
             cleanup_old(exe_path)
             if requested or _settings().get("crack.auto_update") is not False:
@@ -1360,6 +2291,7 @@ def main():
             state = roblox_watch(state)
             _handler_guard(state)
             stats_watch()
+            state = agent_tick(state, force=agent_req)
             state = restart_app(exe_path, state)
             _write_heartbeat(exe_path, state)
             if state.pop("restart", False):
