@@ -56,9 +56,9 @@ BRAND_REPLACEMENTS = [
     ('l(I,e(re).base)', 'l(I,e(re).base+" \u00b7 made by Ezur746")'),
     ('l(yt,e(D).base)', 'l(yt,e(D).base+" \u00b7 made by Ezur746")'),
 ]
-CRACK_VERSION = "1.18.0"
+CRACK_VERSION = "1.19.0"
 CRACK_TEXT = "crack v" + CRACK_VERSION
-MADIUM_VERSION_FALLBACK = "4.1.1"
+MADIUM_VERSION_FALLBACK = "4.1.2"
 VERSION_TEXT = CRACK_TEXT + " \u00b7 Madium " + MADIUM_VERSION_FALLBACK
 CRACK_CHANGELOG = []
 CRACK_BTN_MARKER = "madium-crack-btn"
@@ -421,10 +421,13 @@ def has_version_text(data):
 
 
 def app_build(data):
-    """Madium app version family of an exe: "4.1.1" for the 151 KB frontend, "4.1.0" for the 135 KB one."""
+    """Madium app version family of an exe: "4.1.2" (Headless mode frontend), "4.1.1" (151 KB frontend), "4.1.0" (135 KB one)."""
     a, _ = _read_asset(data)
     if a is None:
         return ""
+    text = a[3]
+    if "Headless mode" in text or "Auto Execute is empty. Put scripts in it first" in text:
+        return "4.1.2"
     ln = a[2]
     if ln > 140000:
         return "4.1.1"
@@ -609,7 +612,7 @@ def apply_text_patches(data, lifetime=True, brand=True, version=True):
     """Rewrite the embedded frontend asset: "Lifetime" account text, "made by Ezur746" brand
     and the crack + Madium version text.
 
-    Exact replacements handle 4.1.0 and 4.1.1; regex fallbacks keep working when a new version
+    Exact replacements handle 4.1.0, 4.1.1 and 4.1.2; regex fallbacks keep working when a new version
     renames the minified helpers.
     Returns (new_bytes, info) or (None, reason).
     """

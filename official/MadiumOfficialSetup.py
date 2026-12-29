@@ -330,7 +330,7 @@ def fallback_install(tmp, log_path=None, base=None, shortcuts=True, autopatch=Tr
         except Exception as e:
             log("fallback: copy data failed: %s" % e, log_path)
     state = {
-        "softwareVersion": "4.1.1",
+        "softwareVersion": "4.1.2",
         "robloxVersion": "version-dad5a61e875c45b3",
         "installationComplete": True,
         "installLocation": base,
