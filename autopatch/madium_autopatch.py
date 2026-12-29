@@ -14,6 +14,7 @@ import os
 import re
 import shutil
 import struct
+import subprocess
 import sys
 import time
 import traceback
@@ -27,7 +28,7 @@ FAILED = os.path.join(WORK, "autopatch_failed.txt")
 VERSION_FILE = os.path.join(WORK, "crack_version.json")
 POLL_SECONDS = 5
 MAX_BACKUPS = 6
-CRACK_VERSION = "1.16.0"
+CRACK_VERSION = "1.16.1"
 UPDATE_MANIFEST = os.environ.get("MADIUM_UPDATE_URL", "https://github.com/ezurinho/madium-crack/releases/latest/download/version.json")
 UPDATE_EVERY = 3600
 UPDATE_FILES = ("madium_core.py", "madium_autopatch.py", "MadiumAutoPatch.exe", "MadiumPatcher.exe", "Arreglar-Madium.exe")
@@ -511,7 +512,8 @@ def _proc_running(name):
     try:
         r = subprocess.run(["tasklist", "/FI", "IMAGENAME eq " + name, "/NH"], capture_output=True, text=True, creationflags=0x08000000, timeout=30)
         return name.lower() in (r.stdout or "").lower()
-    except Exception:
+    except Exception as e:
+        log("tasklist %s failed: %s" % (name, e))
         return False
 
 

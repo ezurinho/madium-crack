@@ -5,8 +5,8 @@ Lifetime patch for Madium 4.1.1 (and 4.1.0) (Windows). Made by Ezur746.
 What it does:
 - **License patch**: the license check always returns a valid lifetime license (no sign-in, no key, no days left).
 - **Lifetime text**: the account shows `Lifetime` instead of `Account active` / `Active`.
-- **Brand text**: the header shows `Madium · made by Ezur746 · crack v1.16.0`.
-- **Version text**: the title bar and the status bar show `crack v1.16.0 · Madium 4.1.1`. The Madium version is read live from Madium's release store, so it stays right after Madium updates.
+- **Brand text**: the header shows `Madium · made by Ezur746 · crack v1.16.1`.
+- **Version text**: the title bar and the status bar show `crack v1.16.1 · Madium 4.1.1`. The Madium version is read live from Madium's release store, so it stays right after Madium updates.
 - **Auto-update**: a hidden watcher (`MadiumAutoPatch` task, every 2 min + at logon) re-applies the patch when Madium updates itself. Even if the installer is old, the autopatch patches the new `Madium.exe` again (license + `Lifetime` + `made by Ezur746` + version text). When the text patch does not fit in an already patched exe, it rebuilds from the original backup (`Madium.exe.orig` or `AutoPatch/backups`).
 - **Self-update**: the watcher checks the public repo (`ezurinho/madium-crack`) every hour. When a newer crack version is out, it downloads the new files, checks the sha256 and restarts itself. You do not need to download the installer again. **Check for update** in the Crack panel shows an **Update now** button when a newer version is out: it asks the watcher to update right away, and the panel says `Updated to vX. Restart Madium to see the new version.` when the files are in.
 - **Launch Roblox**: if the Roblox build that matches Madium is missing, it says `Roblox build 0.751.0.40504 is missing. Press Repair now to download it.`
@@ -78,13 +78,13 @@ Works on a fresh PC with no Madium installed. To patch an existing install inste
   - 4.1.1 renamed the minified helpers, so the Crack panel, the live version text and the Clients subtitle anchor on the new names (`ka`, `nt`, `wa`, `Jn`, `ht`, `gr`, `mt`).
   - Regex fallbacks handle renamed minified helpers (`("Account active")`, `("Active")` next to `Paused` is skipped, brand fallback `x(y,z(w).base)`).
   - Brotli fallback: if the recompressed asset is bigger than the original slot, it retries with `lgwin=24`, `lgblock=18` and text mode.
-  - The Crack panel script is minified with esbuild (about 39.7 KB) and the CSS rules share grouped selectors, so both the 4.1.0 (134,419 of 135,367 bytes) and the 4.1.1 (148,514 of 151,398 bytes) slots keep headroom.
+  - The Crack panel script is minified with esbuild (about 39.7 KB) and the CSS rules share grouped selectors, so both the 4.1.0 (134,571 of 135,367 bytes) and the 4.1.1 (148,397 of 151,398 bytes) slots keep headroom.
 
 Original 4.1.1 exe sha256: `580eb0504001e9f3a4b918c76793653c30077ef52376ffec637289e59e70e538`
-Patched 4.1.1 exe sha256: `2a02a76302e45de93419e65d86c17dc27b1afcb4d13d315ffa43903b4ed50d69`
+Patched 4.1.1 exe sha256: `782dc21ae832511abfd386250c41db77b3594d13edce50d118990af62c2b3d9a`
 
 Original 4.1.0 exe sha256: `c2d79e2ad73267bb833e8b4ae93bfc45f397208a0d6c6099b1b3153af469f003`
-Patched 4.1.0 exe sha256: `8002291ac548a0e01cd5a4ad4dd6266023c5ebb6e253356a85a977c9711ec79a`
+Patched 4.1.0 exe sha256: `611ba66101f64f3f4834eaa6243da8a293701539e5da0e6b15d18f641f30215c`
 
 ## Build
 
@@ -130,7 +130,7 @@ CLI: `MadiumCrackedSetupCLI.exe --cli [--dir PATH] [--no-shortcuts] [--no-launch
 
 ## Auto-update and self-update
 
-Current release: **v1.16.0** (`version.json` in `ezurinho/madium-crack`).
+Current release: **v1.16.1** (`version.json` in `ezurinho/madium-crack`).
 
 - The watcher keeps `madium_autopatch.py` + `madium_core.py` + `MadiumAutoPatch.exe` in `<install>\AutoPatch\` and runs hidden (frozen exe, no Python needed).
 - Every hour it reads `https://github.com/ezurinho/madium-crack/releases/latest/download/version.json`. If `version` is newer than the local `crack_version.json`, it downloads `madium_core.py`, `madium_autopatch.py`, `MadiumAutoPatch.exe`, `MadiumPatcher.exe` and `Arreglar-Madium.exe`, checks each sha256, replaces the files and restarts the watcher. The new core is loaded from disk, so the next pass uses it.
@@ -142,6 +142,10 @@ Current release: **v1.16.0** (`version.json` in `ezurinho/madium-crack`).
 - Backups of the original exe are kept in `backups\` (autopatch keeps the last 6).
 
 ## Changelog
+
+### What is new in v1.16.1
+
+- **Fix: Auto-restart Madium** now really restarts Madium after a crack update (the process check failed silently in v1.16.0, so it logged `RESTART skipped: Madium is not open`).
 
 ### What is new in v1.16.0
 
