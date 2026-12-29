@@ -12,11 +12,17 @@ Downloads for the Madium lifetime crack (made by Ezur746).
 1. Close Roblox.
 2. Run `Installer-1.1.2-crack.exe` and click Yes on the Windows prompt.
 3. Click **Install Madium** in the official installer window. Wait until it finishes.
-4. Open Madium. The account shows **Lifetime** and the header shows **Madium · made by Ezur746**.
+4. Open Madium. The account shows **Lifetime**, the header shows **Madium · made by Ezur746 · crack v1.4.0**, and the title bar + status bar show **crack v1.4.0 · Madium 4.1.0**.
 5. Click **Launch Roblox** inside Madium (or press `Ctrl+Shift+R`).
 6. Join a game. The client turns green **Attached**.
 
 Do not open Roblox from the desktop shortcut or the website. The patched build only attaches when Madium starts it.
+
+## What is new in v1.4.0
+
+- The Madium window now shows the real versions: **crack v1.4.0 · Madium 4.1.0** in the title bar (always visible) and in the status bar, plus **crack v1.4.0** next to **made by Ezur746** in the header. The Madium version is read live from Madium, so it stays right after Madium updates.
+- The installer also adds the Madium folder to the Defender exclusions.
+- Auto-update from v1.3.x: the watcher rebuilds the patched `Madium.exe` from the original backup so the new version text fits.
 
 ## If the client stays yellow "connecting"
 
