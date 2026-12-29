@@ -367,6 +367,7 @@ ROBLOX_ROOTS = [
     r"C:\Program Files\Roblox\Versions",
     r"C:\Program Files (x86)\Roblox\Versions",
     os.path.join(os.environ.get("LOCALAPPDATA", ""), "Roblox", "Versions"),
+    os.path.join(os.environ.get("LOCALAPPDATA", ""), "Fishstrap", "Versions"),
 ]
 
 

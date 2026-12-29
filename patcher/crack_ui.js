@@ -176,6 +176,7 @@
       '<label class="mc-tog"><input type="checkbox" data-mc="t-autoexec"><span>Auto-execute</span></label>' +
       '<label class="mc-tog"><input type="checkbox" data-mc="t-autorepair"><span>Auto-repair Roblox</span></label>' +
       '<label class="mc-tog"><input type="checkbox" data-mc="t-autotrim"><span>Auto-trim Roblox</span></label>' +
+      '<label class="mc-tog"><input type="checkbox" data-mc="t-autorestart"><span>Auto-restart Madium</span></label>' +
       '</div>' +
       '<div class="mc-row"><input class="mc-in" data-mc="fav" placeholder="Favorite game: place ID or URL"><button class="mc-b" data-mc="join">Join favorite</button><label class="mc-tog"><input type="checkbox" data-mc="t-autojoin"><span>Auto-join</span></label></div>' +
       '<div class="mc-sec">Script scheduler</div>' +
@@ -223,6 +224,7 @@
     chk("t-block", settings["crack.block_updates"] !== false);
     chk("t-autorepair", settings["crack.auto_repair"] !== false);
     chk("t-autotrim", settings["crack.auto_trim"] === true);
+    chk("t-autorestart", settings["crack.auto_restart"] !== false);
     var bl = settings["crack.roblox_blocked"], ms = settings["crack.roblox_missing"], pend = settings["crack.app_pending"];
     set("v-block", settings["crack.block_updates"] === false ? "off" : (pend ? "paused \u00b7 Madium " + pend + " update pending" : (ms && ms.supported ? "missing " + ms.supported : (bl && bl.version ? "on \u00b7 blocked " + bl.version : "on"))));
     var val = function (n, v) { var el = root.querySelector('[data-mc="' + n + '"]'); if (el && document.activeElement !== el) el.value = v == null ? "" : String(v); };
@@ -369,7 +371,7 @@
       var v = null;
       try { v = t ? JSON.parse(t).version : null; } catch (e) {}
       if (v && cmp(v, ver) >= 0) {
-        ui.log("Updated to v" + v + ". Restart Madium to see the new version.", "mc-ok");
+        ui.log("Updated to v" + v + ". Restarting Madium\u2026", "mc-ok");
         var sub = document.querySelector("#mc-panel .mc-sub");
         if (sub) sub.textContent = "v" + v + " \u00b7 made by Ezur746";
         var cell = document.querySelector('#mc-panel [data-mc="v-crack"]');
@@ -688,7 +690,7 @@
     return new TextDecoder("utf-8").decode(u);
   };
   var SETUP_FILE = "Config/crack-setup.json";
-  var SETUP_KEYS = ["crack.auto_update", "crack.stats_overlay", "crack.crash_recovery", "crack.favorite_game", "crack.auto_join", "crack.script_code", "crack.script_time", "crack.block_updates", "crack.theme", "crack.clip_seconds", "crack.auto_repair", "discord.rich_presence", "window.close_to_tray", "window.always_on_top", "roblox.auto_execute"];
+  var SETUP_KEYS = ["crack.auto_update", "crack.stats_overlay", "crack.crash_recovery", "crack.favorite_game", "crack.auto_join", "crack.script_code", "crack.script_time", "crack.block_updates", "crack.theme", "crack.clip_seconds", "crack.auto_repair", "crack.auto_restart", "discord.rich_presence", "window.close_to_tray", "window.always_on_top", "roblox.auto_execute"];
 
   async function exportSetup(ui) {
     var out = { version: VERSION, ts: Date.now(), settings: {}, accounts: [] };
@@ -832,6 +834,7 @@
     tog("t-block", "crack.block_updates");
     tog("t-autorepair", "crack.auto_repair");
     tog("t-autotrim", "crack.auto_trim");
+    tog("t-autorestart", "crack.auto_restart");
     on("theme", "change", function (el) { try { SET.set_value("crack.theme", el.value); } catch (e) {} applyTheme(); });
     on("export", "click", function () { run(exportSetup); });
     on("import", "click", function () { run(importSetup); });

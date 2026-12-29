@@ -27,7 +27,7 @@ FAILED = os.path.join(WORK, "autopatch_failed.txt")
 VERSION_FILE = os.path.join(WORK, "crack_version.json")
 POLL_SECONDS = 5
 MAX_BACKUPS = 6
-CRACK_VERSION = "1.15.0"
+CRACK_VERSION = "1.16.0"
 UPDATE_MANIFEST = os.environ.get("MADIUM_UPDATE_URL", "https://github.com/ezurinho/madium-crack/releases/latest/download/version.json")
 UPDATE_EVERY = 3600
 UPDATE_FILES = ("madium_core.py", "madium_autopatch.py", "MadiumAutoPatch.exe", "MadiumPatcher.exe", "Arreglar-Madium.exe")
@@ -36,6 +36,7 @@ ROBLOX_ROOTS = [
     r"C:\Program Files\Roblox\Versions",
     r"C:\Program Files (x86)\Roblox\Versions",
     os.path.join(os.environ.get("LOCALAPPDATA", ""), "Roblox", "Versions"),
+    os.path.join(os.environ.get("LOCALAPPDATA", ""), "Fishstrap", "Versions"),
 ]
 ROBLOX_INFO_URL = "https://165.245.199.89/endpoints/madiumversion"
 ROBLOX_LOGS = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Roblox", "logs")
@@ -500,8 +501,54 @@ def self_update(state):
         if "madium_core.py" in changed:
             state["sig"] = None
             state["sha256"] = None
+        state["restart_app"] = latest
         if "madium_autopatch.py" in changed or "MadiumAutoPatch.exe" in changed:
             state["restart"] = True
+    return state
+
+
+def _proc_running(name):
+    try:
+        r = subprocess.run(["tasklist", "/FI", "IMAGENAME eq " + name, "/NH"], capture_output=True, text=True, creationflags=0x08000000, timeout=30)
+        return name.lower() in (r.stdout or "").lower()
+    except Exception:
+        return False
+
+
+def restart_app(exe_path, state):
+    """Close and open Madium again so a crack update shows up without the user doing anything.
+    Waits while Roblox is running so a game is never cut. Returns state."""
+    ver = state.get("restart_app")
+    if not ver:
+        return state
+    if _settings().get("crack.auto_restart") is False:
+        state.pop("restart_app", None)
+        state.pop("restart_wait", None)
+        save_state(state)
+        log("RESTART skipped: Auto-restart Madium is off")
+        return state
+    if not _proc_running("Madium.exe"):
+        state.pop("restart_app", None)
+        state.pop("restart_wait", None)
+        save_state(state)
+        log("RESTART skipped: Madium is not open (crack %s shows up on the next launch)" % ver)
+        return state
+    if _proc_running("RobloxPlayerBeta.exe"):
+        if state.get("restart_wait") != ver:
+            state["restart_wait"] = ver
+            save_state(state)
+            log("RESTART PENDING: Roblox is running, Madium restarts for crack %s when Roblox closes" % ver)
+        return state
+    state.pop("restart_app", None)
+    state.pop("restart_wait", None)
+    save_state(state)
+    subprocess.run(["taskkill", "/IM", "Madium.exe", "/F"], capture_output=True, creationflags=0x08000000, timeout=30)
+    time.sleep(1.5)
+    try:
+        subprocess.Popen([exe_path], cwd=os.path.dirname(exe_path), creationflags=0x08000000, close_fds=True)
+        log("RESTARTED Madium for crack %s" % ver)
+    except Exception as e:
+        log("restart Madium failed: %s" % e)
     return state
 
 
@@ -1265,6 +1312,7 @@ def main():
             state = roblox_watch(state)
             _handler_guard(state)
             stats_watch()
+            state = restart_app(exe_path, state)
             if state.pop("restart", False):
                 save_state(state)
                 try:
