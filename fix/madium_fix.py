@@ -28,18 +28,35 @@ def log(msg):
         pass
 
 
-def kill(name):
+def _running(name):
     try:
-        subprocess.run(["taskkill", "/IM", name, "/F"], capture_output=True, creationflags=NO_WINDOW, timeout=30)
+        r = subprocess.run(["tasklist", "/FI", "IMAGENAME eq " + name, "/NH"], capture_output=True, text=True, creationflags=NO_WINDOW, timeout=30)
+        return name.lower() in (r.stdout or "").lower()
     except Exception:
-        pass
+        return False
 
 
-def close_apps():
-    kill("RobloxPlayerBeta.exe")
-    kill("RobloxCrashHandler.exe")
-    kill("Madium.exe")
-    time.sleep(1.5)
+def kill(name):
+    for _ in range(4):
+        try:
+            subprocess.run(["taskkill", "/IM", name, "/F"], capture_output=True, creationflags=NO_WINDOW, timeout=30)
+        except Exception:
+            pass
+        if not _running(name):
+            return True
+        time.sleep(1.0)
+    return not _running(name)
+
+
+def close_apps(logf=None):
+    ok = True
+    for name in ("RobloxPlayerBeta.exe", "RobloxCrashHandler.exe", "Madium.exe"):
+        if not kill(name):
+            ok = False
+            if logf:
+                logf("Could not close %s. Close it in Task Manager and run this again." % name)
+    time.sleep(1.0)
+    return ok
 
 
 def madium_exe():
@@ -122,7 +139,7 @@ def ensure_roblox(logf, sandbox=None):
         data = setup._http_get(url, 600)
         with open(tmp, "wb") as f:
             f.write(data)
-        subprocess.run([tmp], timeout=900)
+        subprocess.run([tmp], timeout=900, env=setup._child_env())
         time.sleep(3)
         try:
             import madium_autopatch as ap
@@ -143,7 +160,7 @@ def start_madium():
     exe = madium_exe()
     if os.path.isfile(exe):
         try:
-            subprocess.Popen([exe], cwd=os.path.dirname(exe))
+            subprocess.Popen([exe], cwd=os.path.dirname(exe), env=setup._child_env())
             return True
         except Exception:
             pass
@@ -153,9 +170,16 @@ def start_madium():
 def run_fix(logf, sandbox=None):
     logf("Closing Roblox and Madium...")
     if not sandbox:
-        close_apps()
+        close_apps(logf)
     ok1 = ensure_madium(logf, sandbox)
     ok2 = ensure_roblox(logf, sandbox)
+    if ok2 and not sandbox:
+        try:
+            n, freed = setup.trim_old_versions(LOG_PATH)
+            if n:
+                logf("Removed %d old Roblox version(s), freed %.1f MB." % (n, freed / 1048576.0))
+        except Exception as e:
+            logf("Old Roblox versions: %s" % e)
     if not sandbox:
         logf("Opening Madium...")
         start_madium()

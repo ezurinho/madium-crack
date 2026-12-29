@@ -34,6 +34,17 @@ def resource_path(name):
     return os.path.join(base, name)
 
 
+def _child_env():
+    """Env for child processes: drop PyInstaller's inherited _PYI_* vars so a frozen child
+    (MadiumAutoPatch.exe) extracts its own temp folder instead of locking the parent's _MEI."""
+    env = dict(os.environ)
+    for k in list(env):
+        if k.startswith("_PYI_") or k.startswith("_MEI"):
+            env.pop(k, None)
+    env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    return env
+
+
 def log(msg, log_path=None):
     try:
         line = time.strftime("%Y-%m-%d %H:%M:%S") + " " + msg + "\n"
@@ -152,7 +163,7 @@ def setup_autopatch(target_dir, log_path=None):
             log("autopatch: task register failed", log_path)
             return False
         try:
-            subprocess.Popen([frozen, "--exe", exe_path], creationflags=NO_WINDOW)
+            subprocess.Popen([frozen, "--exe", exe_path], creationflags=NO_WINDOW, env=_child_env(), close_fds=True)
         except Exception as e:
             log("autopatch: watcher start failed: %s" % e, log_path)
         log("autopatch: task registered + watcher started (frozen)", log_path)
@@ -630,6 +641,68 @@ def patch_roblox(log_path=None, roots=None, apply_system=True):
     return True
 
 
+def _ver_tuple(v):
+    try:
+        return tuple(int(x) for x in str(v).split("."))
+    except Exception:
+        return ()
+
+
+def trim_old_versions(log_path=None, roots=None, dry_run=False, check_running=True):
+    """Delete Roblox version folders older than the supported build. Returns (removed, freed_bytes)."""
+    if check_running and roblox_running():
+        log("trim: Roblox is open, old versions were not removed", log_path)
+        return 0, 0
+    try:
+        info = _http_json(VERSION_URL)
+        versions = info.get("Versions", {})
+        sup_fv = versions.get("FileVersion", "")
+        sup_folder = versions.get("Roblox", "")
+    except Exception as e:
+        log("trim: version info failed: %s" % e, log_path)
+        return 0, 0
+    st = _ver_tuple(sup_fv)
+    if not st:
+        return 0, 0
+    removed, freed = 0, 0
+    for root in (roots if roots is not None else ROBLOX_ROOTS):
+        try:
+            names = sorted(os.listdir(root))
+        except Exception:
+            continue
+        for name in names:
+            if not name.startswith("version-") or name == sup_folder:
+                continue
+            folder = os.path.join(root, name)
+            exe = os.path.join(folder, "RobloxPlayerBeta.exe")
+            if not os.path.isfile(exe):
+                continue
+            fv = file_version(exe)
+            vt = _ver_tuple(fv)
+            if not vt or vt >= st:
+                continue
+            size = 0
+            for dp, dn, fn in os.walk(folder):
+                for f in fn:
+                    try:
+                        size += os.path.getsize(os.path.join(dp, f))
+                    except Exception:
+                        pass
+            if dry_run:
+                log("trim: would remove %s (%s, %.1f MB)" % (name, fv, size / 1048576.0), log_path)
+                removed += 1
+                freed += size
+                continue
+            try:
+                shutil.rmtree(folder)
+                log("trim: removed old Roblox %s (%s), freed %.1f MB" % (name, fv, size / 1048576.0), log_path)
+                removed += 1
+                freed += size
+            except Exception as e:
+                log("trim: could not remove %s: %s" % (name, e), log_path)
+    return removed, freed
+
+
 def fallback_test():
     args = sys.argv
     out = args[args.index("--result-out") + 1] if "--result-out" in args else None
@@ -713,7 +786,7 @@ def main():
         with zipfile.ZipFile(resource_path("official_app.zip")) as z:
             z.extractall(tmp)
         installer = os.path.join(tmp, "MadiumInstaller.exe")
-        proc = subprocess.Popen([installer], cwd=tmp)
+        proc = subprocess.Popen([installer], cwd=tmp, env=_child_env())
         done = threading.Event()
 
         def watch():

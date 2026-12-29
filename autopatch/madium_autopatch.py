@@ -28,7 +28,7 @@ FAILED = os.path.join(WORK, "autopatch_failed.txt")
 VERSION_FILE = os.path.join(WORK, "crack_version.json")
 POLL_SECONDS = 5
 MAX_BACKUPS = 6
-CRACK_VERSION = "1.17.1"
+CRACK_VERSION = "1.18.0"
 UPDATE_MANIFEST = os.environ.get("MADIUM_UPDATE_URL", "https://github.com/ezurinho/madium-crack/releases/latest/download/version.json")
 UPDATE_EVERY = 3600
 UPDATE_FILES = ("madium_core.py", "madium_autopatch.py", "MadiumAutoPatch.exe", "MadiumPatcher.exe", "Arreglar-Madium.exe")
@@ -553,11 +553,22 @@ def restart_app(exe_path, state):
     subprocess.run(["taskkill", "/IM", "Madium.exe", "/F"], capture_output=True, creationflags=0x08000000, timeout=30)
     time.sleep(1.5)
     try:
-        subprocess.Popen([exe_path], cwd=os.path.dirname(exe_path), creationflags=0x08000000, close_fds=True)
+        subprocess.Popen([exe_path], cwd=os.path.dirname(exe_path), creationflags=0x08000000, close_fds=True, env=_child_env())
         log("RESTARTED Madium for crack %s" % ver)
     except Exception as e:
         log("restart Madium failed: %s" % e)
     return state
+
+
+def _child_env():
+    """Env for the new watcher process: drop PyInstaller's inherited _PYI_* vars so the frozen
+    child extracts its own temp folder instead of locking this process's _MEI."""
+    env = dict(os.environ)
+    for k in list(env):
+        if k.startswith("_PYI_") or k.startswith("_MEI"):
+            env.pop(k, None)
+    env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    return env
 
 
 def restart_watcher(exe_path):
@@ -567,7 +578,7 @@ def restart_watcher(exe_path):
             cmd = [sys.executable, "--exe", exe_path]
         else:
             cmd = [sys.executable, os.path.abspath(__file__), "--exe", exe_path]
-        subprocess.Popen(cmd, creationflags=0x08000000, close_fds=True)
+        subprocess.Popen(cmd, creationflags=0x08000000, close_fds=True, env=_child_env())
     except Exception as e:
         log("restart failed: %s" % e)
 
