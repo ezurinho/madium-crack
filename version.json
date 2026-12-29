@@ -1,5 +1,5 @@
 {
-  "version": "1.3.0",
+  "version": "1.3.1",
   "files": {
     "Installer-1.1.2-crack.exe": {
       "sha256": "22b6ad211add0f7d8365dd4f48b4af8fde9c77ce310d6154abe17de30479f075",
@@ -7,8 +7,8 @@
       "url": "https://github.com/ezurinho/madium-crack-releases/releases/latest/download/Installer-1.1.2-crack.exe"
     },
     "MadiumPatcher.exe": {
-      "sha256": "6c2643f6a0c6c88d4e9f8fff077850034f2421c393781af2efc24cc0aad2e771",
-      "size": 23713920,
+      "sha256": "2ed91265fe36877c16768d04ac037125215d05ed5626a99d9af2dade066d0bfd",
+      "size": 23714140,
       "url": "https://github.com/ezurinho/madium-crack-releases/releases/latest/download/MadiumPatcher.exe"
     },
     "MadiumAutoPatch.exe": {
