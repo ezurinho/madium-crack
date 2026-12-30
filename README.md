@@ -5,11 +5,11 @@ Lifetime patch for Madium 4.1.2 (and 4.1.1 / 4.1.0) (Windows). Made by Ezur746.
 What it does:
 - **License patch**: the license check always returns a valid lifetime license (no sign-in, no key, no days left).
 - **Lifetime text**: the account shows `Lifetime` instead of `Account active` / `Active`.
-- **Brand text**: the header shows `Madium · made by Ezur746 · crack v1.23.0`.
-- **Version text**: the title bar and the status bar show `crack v1.23.0 · Madium 4.1.2`. The Madium version is read live from Madium's release store, so it stays right after Madium updates.
+- **Brand text**: the header shows `Madium · made by Ezur746 · crack v1.23.1`.
+- **Version text**: the title bar and the status bar show `crack v1.23.1 · Madium 4.1.2`. The Madium version is read live from Madium's release store, so it stays right after Madium updates.
 - **Auto-update**: a hidden watcher (`MadiumAutoPatch` task, every 2 min + at logon) re-applies the patch when Madium updates itself. Even if the installer is old, the autopatch patches the new `Madium.exe` again (license + `Lifetime` + `made by Ezur746` + version text). When the text patch does not fit in an already patched exe, it rebuilds from the original backup (`Madium.exe.orig` or `AutoPatch/backups`).
 - **Self-update**: the watcher checks the public repo (`ezurinho/madium-crack`) every hour. When a newer crack version is out, it downloads the new files, checks the sha256 and restarts itself. You do not need to download the installer again. **Check for update** in the Crack panel shows an **Update now** button when a newer version is out: it asks the watcher to update right away, and the panel says `Updated to vX. Restarting Madium…` when the files are in.
-- **Crack panel**: a **Crack** button in the status bar (and a **Crack** section in Settings) opens the panel. It shows the crack version, Madium version, Roblox build, connected clients, **Auto-patch** (is the watcher alive: `running · checked 3s ago · v1.23.0`, or `not running · last check 5m ago`) and the **Blocker** state. Buttons: **Diagnose**, **Check for update** (with an **Update now** button; if the app cannot reach GitHub it asks the auto-patch and reads the latest version from `Config\crack-watch.json`), **Changelog** (notes of the latest GitHub release), **Logs** (last lines of `autopatch.log` + **Open folder**), **Auto-update** toggle, **Restore original** and **Uninstall** (both ask to click again to confirm). **Diagnose** reads the Madium release and the install health fresh every time, and **Uninstall** reads the health fresh too.
+- **Crack panel**: a **Crack** button in the status bar (and a **Crack** section in Settings) opens the panel. It shows the crack version, Madium version, Roblox build, connected clients, **Auto-patch** (is the watcher alive: `running · checked 3s ago · v1.23.1`, or `not running · last check 5m ago`) and the **Blocker** state. Buttons: **Diagnose**, **Check for update** (with an **Update now** button; if the app cannot reach GitHub it asks the auto-patch and reads the latest version from `Config\crack-watch.json`), **Changelog** (notes of the latest GitHub release), **Logs** (last lines of `autopatch.log` + **Open folder**), **Auto-update** toggle, **Restore original** and **Uninstall** (both ask to click again to confirm). **Diagnose** reads the Madium release and the install health fresh every time, and **Uninstall** reads the health fresh too.
 - **Lean panel**: the panel only keeps things Madium does not have. Themes, Discord RPC, close to tray, always on top, auto-execute, auto-trim, auto rejoin, the script auto-execute/editor, Launch Roblox and settings export/import are already built into Madium's own Settings, so the crack no longer duplicates them. Roblox repair is Madium's **Versions → Install or repair**; the crack's **Auto-repair Roblox** only automates it.
 - **Crack extras**: **Block Roblox updates**, **Auto-repair Roblox**, **Auto-restart Madium**, **Stats HUD** and **Record clip** (15/30/60 seconds, **Stop** to save early, saved to `Config\clips\clip-<date>.webm`, **Clips folder** opens it; an empty clip is skipped with a message).
 - **Auto-patch heartbeat**: the watcher writes `Config\crack-watch.json` on every loop (`version`, `ts`, `exe`, `patched`, `sha256`). The panel reads it every few seconds, so you can see at a glance if the background patcher is alive; after 45 seconds without a heartbeat the row says `not running · last check …`.
@@ -72,16 +72,16 @@ Works on a fresh PC with no Madium installed. To patch an existing install inste
   - 4.1.1 renamed the minified helpers (`ka`, `nt`, `wa`, `Jn`, `ht`, `gr`, `mt`) and 4.1.2 renamed them again (`Ma`, `tt`, `za`, `os`). The patcher finds them by their code, so the same build works on both.
   - Regex fallbacks handle renamed minified helpers (`("Account active")`, `("Active")` next to `Paused` is skipped, brand fallback `x(y,z(w).base)`).
   - Brotli fallback: if the recompressed asset is bigger than the original slot, it retries with `lgwin=24`, `lgblock=18` and text mode.
-  - The Crack panel script is minified with esbuild (about 36.5 KB) and the CSS rules share grouped selectors, so the 4.1.0 (133,720 of 135,367 bytes), 4.1.1 (147,545 of 151,398 bytes) and 4.1.2 (148,683 of 152,751 bytes) slots keep headroom.
+  - The Crack panel script is minified with esbuild (about 36.5 KB) and the CSS rules share grouped selectors, so the 4.1.0 (133,693 of 135,367 bytes), 4.1.1 (147,511 of 151,398 bytes) and 4.1.2 (148,794 of 152,751 bytes) slots keep headroom.
 
 Original 4.1.2 exe sha256: `38371c78216e75663becd53fbd2abaf7f61513dd0a163cee71cb4263ac1fa0c0`
-Patched 4.1.2 exe sha256: `d4e864f24452fd81d2bcf625ca84d4e9543d3aaf6f74d52b5d169266173b522b`
+Patched 4.1.2 exe sha256: `83dfc5c617aa2c74206a409f39a10689c368a4a51d3eadda92d840aeb97281c0`
 
 Original 4.1.1 exe sha256: `580eb0504001e9f3a4b918c76793653c30077ef52376ffec637289e59e70e538`
-Patched 4.1.1 exe sha256: `d8415f60ccb820a3b39f0ce64d85147ace06a32aeb819240686603841cdf2614`
+Patched 4.1.1 exe sha256: `374033525db5e3de1ec44f6fd5932b5cdc2858913d4df10cce0c8a74bc5e74a2`
 
 Original 4.1.0 exe sha256: `c2d79e2ad73267bb833e8b4ae93bfc45f397208a0d6c6099b1b3153af469f003`
-Patched 4.1.0 exe sha256: `3e9c9e71145d3695a40bcf5e4b1e5be25644d3ea821e121d44f7a7327b4e2473`
+Patched 4.1.0 exe sha256: `8bcad212fded404fc37d5df3912afd902bbdd8aca5cef5f46c5abe23baec35d0`
 
 ## Build
 
@@ -127,7 +127,7 @@ CLI: `MadiumCrackedSetupCLI.exe --cli [--dir PATH] [--no-shortcuts] [--no-launch
 
 ## Auto-update and self-update
 
-Current release: **v1.23.0** (`version.json` in `ezurinho/madium-crack`).
+Current release: **v1.23.1** (`version.json` in `ezurinho/madium-crack`).
 
 - The watcher keeps `madium_autopatch.py` + `madium_core.py` + `MadiumAutoPatch.exe` in `<install>\AutoPatch\` and runs hidden (frozen exe, no Python needed).
 - Every hour it reads `https://github.com/ezurinho/madium-crack/releases/latest/download/version.json`. If `version` is newer than the local `crack_version.json`, it downloads `madium_core.py`, `madium_autopatch.py`, `MadiumAutoPatch.exe`, `MadiumPatcher.exe` and `Arreglar-Madium.exe`, checks each sha256, replaces the files and restarts the watcher. The new core is loaded from disk, so the next pass uses it.
@@ -140,6 +140,13 @@ Current release: **v1.23.0** (`version.json` in `ezurinho/madium-crack`).
 
 ## Changelog
 
+### What is new in v1.23.1
+
+- **Fix: the Crack Agent no longer gives up on Temp folders (`mei_leftovers`) when a `_MEI` folder belongs to a running app.** Before, a running MadiumAutoPatch / PotassiumAutoPatch kept its own `_MEI` folder locked (`libcrypto-3.dll` loaded), `rmtree` failed with PermissionError and the agent marked the case manual for 6 hours.
+- **Better in-use check**: `_mei_in_use` now checks the folder by renaming it to `<name>.locktest` and back, and probes each file with write access and no sharing: a mapped DLL or an open file returns "sharing violation" and counts as in use. It never raises.
+- **Cleanup skips in-use folders** instead of counting them as failures: it reports "removed N leftover temp folder(s), M in use (skipped)" and only fails when a folder from the observation is still there and not in use.
+- **Still 4.1.2**: license Patch A2 + B2, Lifetime, made by Ezur746, `crack v1.23.1 · Madium 4.1.2`, 4.1.0 / 4.1.1 / 4.1.2 supported (asset 133,693 of 135,367 / 147,511 of 151,398 / 148,794 of 152,751 bytes).
+
 ### What is new in v1.23.0
 
 - **Safer self-update**: a new version is only saved as installed when every file matches its sha256. If a file fails (network drop, sha mismatch), it stays pending and retries every 2 minutes (up to 2 retries). A failed manifest read no longer blocks the next check for an hour, and a failed file replace puts the old file back.
@@ -151,13 +158,13 @@ Current release: **v1.23.0** (`version.json` in `ezurinho/madium-crack`).
 - **MadiumPatcher**: never downgrades a newer crack and downloads missing autopatch files from the manifest.
 - **Crack Agent**: an attach check cancelled because Roblox closed is no longer counted as a failure; admin-only fixes don't count as failures; `exe_orig_missing` only runs when a clean original exists; cleans `Madium.exe.new/.old` leftovers and re-downloads missing AutoPatch files.
 - **Panel**: settings update live, new **Pause 1 h** button, **Copy diagnostics** button and a Failed row.
-- **Still 4.1.2**: license Patch A2 + B2, Lifetime, made by Ezur746, `crack v1.23.0 · Madium 4.1.2`, 4.1.0 / 4.1.1 / 4.1.2 supported (asset 133,720 of 135,367 / 147,545 of 151,398 / 148,683 of 152,751 bytes).
+- **Still 4.1.2**: license Patch A2 + B2, Lifetime, made by Ezur746, `crack v1.23.1 · Madium 4.1.2`, 4.1.0 / 4.1.1 / 4.1.2 supported (asset 133,720 of 135,367 / 147,545 of 151,398 / 148,683 of 152,751 bytes).
 
 ### What is new in v1.22.0
 
 - **Repair everything in the panel**: the new **Repair everything** button in the Crack section asks the Auto-patch watcher to run the whole repair (re-patch Madium.exe, remove old Madium.exe files, patch Roblox and the roblox-player shortcut, refresh stats, reset and run the Crack Agent, add the Defender exclusion) and prints the steps and result in the panel. No separate `Arreglar-Madium.exe` needed anymore.
 - **Arreglar-Madium.exe is a fallback now**: it stays only for when Madium does not open (same code as before).
-- **Still 4.1.2**: license Patch A2 + B2, Lifetime, made by Ezur746, `crack v1.23.0 · Madium 4.1.2`, 4.1.0 / 4.1.1 / 4.1.2 supported (asset 132,791 of 135,367 / 146,959 of 151,398 / 148,085 of 152,751 bytes).
+- **Still 4.1.2**: license Patch A2 + B2, Lifetime, made by Ezur746, `crack v1.23.1 · Madium 4.1.2`, 4.1.0 / 4.1.1 / 4.1.2 supported (asset 132,791 of 135,367 / 146,959 of 151,398 / 148,085 of 152,751 bytes).
 
 ### What is new in v1.21.0
 
@@ -167,7 +174,7 @@ Current release: **v1.23.0** (`version.json` in `ezurinho/madium-crack`).
 - **Installer and Arreglar-Madium always start the watcher**: task registration tries the XML task, then a simple logon task, then the HKCU Run key, and the watcher is launched even when Task Scheduler fails. Both wait up to 15 s for the heartbeat and log `autopatch: task registered + watcher started (heartbeat ok)` or `pending`; Arreglar-Madium logs `Auto-patch watcher: running.` or the steps to start it.
 - **Fixed**: the agent no longer counts `_MEI` temp folders that a running app still uses (it checks if a file inside is locked), so the panel stops asking for a manual fix while Madium is open.
 - **Fixed**: an older Arreglar-Madium or Installer no longer downgrades a newer installed crack: it keeps the newer files and says to download the new tool. The installer and Arreglar-Madium also start Madium with `close_fds` so Windows never shows a "Failed to remove temporary directory" warning.
-- **Still 4.1.2**: license Patch A2 + B2, Lifetime, made by Ezur746, `crack v1.23.0 · Madium 4.1.2`, 4.1.0 / 4.1.1 / 4.1.2 supported (asset 132,542 of 135,367 / 146,567 of 151,398 / 147,805 of 152,751 bytes).
+- **Still 4.1.2**: license Patch A2 + B2, Lifetime, made by Ezur746, `crack v1.23.1 · Madium 4.1.2`, 4.1.0 / 4.1.1 / 4.1.2 supported (asset 132,542 of 135,367 / 146,567 of 151,398 / 147,805 of 152,751 bytes).
 
 ### What is new in v1.20.0
 
@@ -178,11 +185,11 @@ Current release: **v1.23.0** (`version.json` in `ezurinho/madium-crack`).
   - **Anticipates**: when Madium announces a newer app version, the agent downloads the official exe in the background and checks if the crack can patch it. If yes it leaves the patched exe ready in `AutoPatch\ready\` (used directly by the watcher when Madium updates); if not it says clearly `Madium X is out and this crack cannot patch it yet`.
   - **Reports**: `Config\crack-agent.json` holds the status (`ok`, `fixed`, `warn`, `manual`), one line summary, the case number, the checks, the history and the learned memory. The panel has a new **Agent** row and a **Run agent now** button (`crack.agent_run_requested`) that shows the result, the reason and step by step instructions when the agent cannot fix it alone.
 - **Roblox watch state**: the watcher saves the supported Roblox build, manifest file hashes and the announced Madium version in its state so the agent can check folders without hitting the network every 5 seconds.
-- **Still 4.1.2**: license Patch A2 + B2, Lifetime, made by Ezur746, `crack v1.23.0 · Madium 4.1.2`, 4.1.0 / 4.1.1 / 4.1.2 supported (asset 132,289 of 135,367 / 146,114 of 151,398 / 147,394 of 152,751 bytes).
+- **Still 4.1.2**: license Patch A2 + B2, Lifetime, made by Ezur746, `crack v1.23.1 · Madium 4.1.2`, 4.1.0 / 4.1.1 / 4.1.2 supported (asset 132,289 of 135,367 / 146,114 of 151,398 / 147,394 of 152,751 bytes).
 
 ### What is new in v1.19.0
 
-- **Madium 4.1.2 support**: Madium released app **4.1.2** (`Software: 4.1.2`, new `Madium.dll` sha `05b9a233...`, same Roblox build `0.751.0.40504` / `version-dad5a61e875c45b3`). The crack now patches Madium 4.1.2: license **Patch A2 + B2** (same code, shifted: A2 at `0x6eecd0`, B2 at `0x6ee28f`), `Lifetime` account text, `made by Ezur746`, `crack v1.23.0 · Madium 4.1.2`, the Crack panel and the Clients names on the new 4.1.2 frontend (new helper names `Ma`, `tt`, `za`, `os` are found by code, so the same build still works on 4.1.1 and 4.1.0).
+- **Madium 4.1.2 support**: Madium released app **4.1.2** (`Software: 4.1.2`, new `Madium.dll` sha `05b9a233...`, same Roblox build `0.751.0.40504` / `version-dad5a61e875c45b3`). The crack now patches Madium 4.1.2: license **Patch A2 + B2** (same code, shifted: A2 at `0x6eecd0`, B2 at `0x6ee28f`), `Lifetime` account text, `made by Ezur746`, `crack v1.23.1 · Madium 4.1.2`, the Crack panel and the Clients names on the new 4.1.2 frontend (new helper names `Ma`, `tt`, `za`, `os` are found by code, so the same build still works on 4.1.1 and 4.1.0).
 - **App version detection**: `app_build` now tells 4.1.2 from 4.1.1 (the 4.1.2 frontend adds `Headless mode` and the Auto Execute script picker), on original and patched exes. Without this the watcher would think a patched 4.1.2 app is still 4.1.1 and pause the Roblox watch.
 - **Roblox / Fishstrap**: the supported build did not change (`0.751.0.40504`, folder `version-dad5a61e875c45b3`, same `RobloxPlayerBeta.dll` and `cache.bin`), but Madium 4.1.2 ships a new `Madium.dll` (`05b9a233...`, 22,007,808 bytes). The watcher, the installer and Arreglar-Madium download it from Madium's manifest and re-patch any folder that still has the 4.1.1 `Madium.dll` (`Madium.version` 4.1.1 -> 4.1.2).
 - **Installer**: the fallback install state now says `softwareVersion: 4.1.2`.
@@ -203,7 +210,7 @@ Current release: **v1.23.0** (`version.json` in `ezurinho/madium-crack`).
 ### What is new in v1.17.0
 
 - **Lean Crack panel**: removed everything Madium 4.1.1 already has in its own Settings: themes (10 themes), Discord RPC, Close to tray, Always on top, Auto-execute, Auto-trim Roblox (Madium has Automatic cleaning + Roblox trim interval), Favorite game / Join favorite / Auto-join (Madium has Auto Rejoin, launch and server filters), Crash recovery (Madium has Auto Rejoin), Script scheduler (Madium has Auto Execute), Export/Import setup (Madium has settings export/import), the Launch Roblox button (Madium has Launch Roblox) and the manual Repair now button (Madium has Versions -> Install or repair). The panel is now only crack stuff.
-- **Auto-patch heartbeat**: the watcher writes `Config\crack-watch.json` on every loop, and the panel has a new **Auto-patch** row: `running · checked 3s ago · v1.23.0`, or `not running · last check 5m ago` when the watcher stops, or `no heartbeat yet`.
+- **Auto-patch heartbeat**: the watcher writes `Config\crack-watch.json` on every loop, and the panel has a new **Auto-patch** row: `running · checked 3s ago · v1.23.1`, or `not running · last check 5m ago` when the watcher stops, or `no heartbeat yet`.
 - **Logs in the panel**: the **Logs** button now shows the last lines of `autopatch.log` right in the panel, with an **Open folder** button.
 - **Update badge**: when a newer crack version is out, the **Crack** button shows a dot (`Crack •`) and a toast says `Crack vX is out`.
 - **Output in view**: the panel scrolls down to the log lines when you press a button, so the result of **Diagnose**, **Check for update**, **Changelog** and **Logs** is always visible.

@@ -28,7 +28,7 @@ FAILED = os.path.join(WORK, "autopatch_failed.txt")
 VERSION_FILE = os.path.join(WORK, "crack_version.json")
 POLL_SECONDS = 5
 MAX_BACKUPS = 6
-CRACK_VERSION = "1.23.0"
+CRACK_VERSION = "1.23.1"
 MADIUM_VERSION_FALLBACK = "4.1.2"
 UPDATE_MANIFEST = os.environ.get("MADIUM_UPDATE_URL", "https://github.com/ezurinho/madium-crack/releases/latest/download/version.json")
 UPDATE_EVERY = 3600
@@ -1788,28 +1788,56 @@ def _agent_exe(exe_path):
 
 
 def _mei_in_use(p):
-    """True when a file inside the folder is open in another process (a running app)."""
+    """True when the folder is in use by a running app: locked folder or open/mapped files."""
+    lock = p + ".locktest"
+    try:
+        if os.path.exists(lock):
+            shutil.rmtree(lock, ignore_errors=True)
+    except Exception:
+        pass
+    try:
+        os.rename(p, lock)
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+    except Exception:
+        return False
+    try:
+        os.rename(lock, p)
+    except Exception:
+        return True
     try:
         names = os.listdir(p)
     except Exception:
         return False
-    k32 = ctypes.windll.kernel32
-    k32.CreateFileW.restype = ctypes.c_void_p
-    k32.CreateFileW.argtypes = [ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p]
-    k32.CloseHandle.argtypes = [ctypes.c_void_p]
-    for n in names[:80]:
-        fp = os.path.join(p, n)
-        try:
-            if not os.path.isfile(fp):
+    try:
+        k32 = ctypes.windll.kernel32
+        k32.CreateFileW.restype = ctypes.c_void_p
+        k32.CreateFileW.argtypes = [ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p]
+        k32.CloseHandle.argtypes = [ctypes.c_void_p]
+        files = []
+        for n in names[:80]:
+            fp = os.path.join(p, n)
+            try:
+                if os.path.isfile(fp):
+                    files.append(fp)
+                elif os.path.isdir(fp):
+                    for dn, _sn, fn in os.walk(fp):
+                        for x in fn[:40]:
+                            files.append(os.path.join(dn, x))
+            except Exception:
                 continue
-        except Exception:
-            continue
-        h = k32.CreateFileW(fp, 0x00010000, 0, None, 3, 0x02000000, None)
-        if h in (None, 0xFFFFFFFFFFFFFFFF, 0xFFFFFFFF):
-            if k32.GetLastError() in (5, 32, 33):
-                return True
-        else:
-            k32.CloseHandle(h)
+        for fp in files[:200]:
+            for access in (0x40000000, 0x00010000):
+                h = k32.CreateFileW(fp, access, 0, None, 3, 0x02000000, None)
+                if h in (None, 0xFFFFFFFFFFFFFFFF, 0xFFFFFFFF):
+                    if k32.GetLastError() in (32, 33):
+                        return True
+                else:
+                    k32.CloseHandle(h)
+    except Exception:
+        pass
     return False
 
 
@@ -2497,19 +2525,43 @@ def _agent_fix_autopatch(obs):
 
 
 def _agent_fix_mei(obs):
-    mei = obs.get("mei") or []
     why = "PyInstaller left temp folders behind"
+    mei = obs.get("mei") or []
     removed = 0
+    skipped = 0
+    left = 0
     for p in mei:
         try:
-            shutil.rmtree(p)
             if not os.path.isdir(p):
                 removed += 1
+                continue
         except Exception:
             pass
-    if not _agent_mei():
-        return {"ok": True, "detail": "removed %d leftover temp folder(s)" % removed, "why": why}
-    return {"ok": False, "detail": "leftover temp folders are still there", "why": why}
+        if _mei_in_use(p):
+            skipped += 1
+            continue
+        try:
+            shutil.rmtree(p)
+        except (PermissionError, OSError):
+            pass
+        except Exception:
+            pass
+        try:
+            gone = not os.path.isdir(p)
+        except Exception:
+            gone = False
+        if gone:
+            removed += 1
+        elif _mei_in_use(p):
+            skipped += 1
+        else:
+            left += 1
+    detail = "removed %d leftover temp folder(s), %d in use (skipped)" % (removed, skipped)
+    if left:
+        log("AGENT mei cleanup: %s, %d still there" % (detail, left))
+        return {"ok": False, "detail": "leftover temp folders are still there (%d)" % left, "why": why}
+    log("AGENT mei cleanup: %s" % detail)
+    return {"ok": True, "detail": detail, "why": why}
 
 
 def _agent_fix_exe_patch(obs):
