@@ -1,34 +1,34 @@
 {
-  "version": "1.22.0",
+  "version": "1.23.0",
   "files": {
     "Installer-1.1.2-crack.exe": {
-      "sha256": "89eb2a78d2fc097be5d3eb0a499a2801330bd3f3f08537d80085383b7556254e",
-      "size": 33172294,
+      "sha256": "a81d0c5db7109ce2d5b104be79a6b2a5c2e9248383fd11404ee7b470aaf20586",
+      "size": 33188545,
       "url": "https://github.com/ezurinho/madium-crack/releases/latest/download/Installer-1.1.2-crack.exe"
     },
     "MadiumPatcher.exe": {
-      "sha256": "3af76d225adee3ecab1649c02fed617d2ccf5d71347d7cc9ebd2bc1535da9fbd",
-      "size": 23864397,
+      "sha256": "62b0fcce511d26646974e2cbaee6ca62373b6b3d55dcebf108e33362f6180ab8",
+      "size": 23880065,
       "url": "https://github.com/ezurinho/madium-crack/releases/latest/download/MadiumPatcher.exe"
     },
     "MadiumAutoPatch.exe": {
-      "sha256": "19dcbe274d8247b18fcfa0957ae63accaee5a29e817bb39017159a95c1b5fe61",
-      "size": 10565325,
+      "sha256": "4f21197d246dcf14884ac105423d77750321a5cd66caa1fea0774ae42aef3037",
+      "size": 10574948,
       "url": "https://github.com/ezurinho/madium-crack/releases/latest/download/MadiumAutoPatch.exe"
     },
     "madium_core.py": {
-      "sha256": "debd23586c9d21d3f99c9c9d273ae922ad081327149d9bff086c44c0424cdd6f",
-      "size": 64157,
+      "sha256": "f8c8a45bb0a79771278dcf375016395ca6cd666393ac257d642e0e57d52134e7",
+      "size": 69371,
       "url": "https://github.com/ezurinho/madium-crack/releases/latest/download/madium_core.py"
     },
     "madium_autopatch.py": {
-      "sha256": "96903e545ce8db7f10bb4f391cedb09b96dc52d55c7b6adcf636a00c0b9a9dc1",
-      "size": 116988,
+      "sha256": "70ce2a1ad50e89f71e9826762fbb54f778f3276e14543d671bc126f471e7ab71",
+      "size": 132764,
       "url": "https://github.com/ezurinho/madium-crack/releases/latest/download/madium_autopatch.py"
     },
     "Arreglar-Madium.exe": {
-      "sha256": "1b6303ceb0c13c206b586ac36e0c986c5e5aa1c6c955a0ce609b84c7a5f31696",
-      "size": 24025058,
+      "sha256": "738a26c9d3f00e110d6998c05dfced7e9b0bb65742a2c6faf16f4cce2ec6c8c3",
+      "size": 24049995,
       "url": "https://github.com/ezurinho/madium-crack/releases/latest/download/Arreglar-Madium.exe"
     }
   }

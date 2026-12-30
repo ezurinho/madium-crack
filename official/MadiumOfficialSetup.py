@@ -24,6 +24,7 @@ DEFAULT_DIR = os.path.join(os.environ.get("LOCALAPPDATA", r"C:\Users\Administrat
 ORIGINAL_SHAS = (
     "c2d79e2ad73267bb833e8b4ae93bfc45f397208a0d6c6099b1b3153af469f003",
     "580eb0504001e9f3a4b918c76793653c30077ef52376ffec637289e59e70e538",
+    "38371c78216e75663becd53fbd2abaf7f61513dd0a163cee71cb4263ac1fa0c0",
 )
 ORIGINAL_SHA = ORIGINAL_SHAS[-1]
 OFFICIAL_URL = "https://165.245.199.89/ui/Madium.exe"
@@ -195,6 +196,7 @@ def _run_key_set(frozen, exe_path):
 def setup_autopatch(target_dir, log_path=None):
     ap_dir = os.path.join(target_dir, "AutoPatch")
     os.makedirs(ap_dir, exist_ok=True)
+    _add_defender_exclusion(target_dir)
     newer = newer_installed(target_dir)
     if newer:
         log("autopatch: installed crack v%s is newer than this tool (v%s); keeping the installed files" % (newer, mc.CRACK_VERSION), log_path)
@@ -397,6 +399,7 @@ def fallback_install(tmp, log_path=None, base=None, shortcuts=True, autopatch=Tr
     except Exception as e:
         log("fallback: write exe failed: %s" % e, log_path)
         return False
+    _add_defender_exclusion(base)
     inst_dir = os.path.join(base, "Installer")
     os.makedirs(inst_dir, exist_ok=True)
     for name in ("MadiumInstaller.exe", "flutter_windows.dll", "native_assets.json"):
@@ -586,7 +589,7 @@ def _add_defender_exclusion(folder):
 
 
 def _update_settings(install_path, log_path=None):
-    cfg = os.path.join(DEFAULT_DIR, "Config")
+    cfg = os.path.join(install_dir_from_state(), "Config")
     p = os.path.join(cfg, "settings.json")
     try:
         os.makedirs(cfg, exist_ok=True)
@@ -609,14 +612,18 @@ def _update_settings(install_path, log_path=None):
 
 
 def app_outdated(log_path=None):
-    """True when the installed Madium app is older than this crack (Roblox must not be touched yet)."""
+    """True when the installed Madium app is older than this crack or its version is unknown
+    (Roblox must not be touched yet)."""
     try:
         exe = os.path.join(install_dir_from_state(), "Bin", "Madium.exe")
         if not os.path.isfile(exe) or not hasattr(mc, "app_build"):
             return False
         ib = mc.app_build(open(exe, "rb").read())
         want = getattr(mc, "MADIUM_VERSION_FALLBACK", "")
-        if ib and want and ib != want:
+        if not ib:
+            log("roblox: unknown Madium app version; Roblox was not changed. Press Check for update in the Crack panel.", log_path)
+            return True
+        if want and ib != want:
             log("roblox: the Madium app is %s but this crack is for %s. Open Madium and update it first, then try again." % (ib, want), log_path)
             return True
     except Exception:
@@ -721,7 +728,7 @@ def patch_roblox(log_path=None, roots=None, apply_system=True):
     _set_protocol_handler(target)
     for folder in patched:
         _add_defender_exclusion(folder)
-    _add_defender_exclusion(DEFAULT_DIR)
+    _add_defender_exclusion(install_dir_from_state())
     _update_settings(target, log_path)
     log("roblox: ready (%s)" % target, log_path)
     return True

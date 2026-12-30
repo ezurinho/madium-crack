@@ -28,12 +28,16 @@ FAILED = os.path.join(WORK, "autopatch_failed.txt")
 VERSION_FILE = os.path.join(WORK, "crack_version.json")
 POLL_SECONDS = 5
 MAX_BACKUPS = 6
-CRACK_VERSION = "1.22.0"
+CRACK_VERSION = "1.23.0"
+MADIUM_VERSION_FALLBACK = "4.1.2"
 UPDATE_MANIFEST = os.environ.get("MADIUM_UPDATE_URL", "https://github.com/ezurinho/madium-crack/releases/latest/download/version.json")
 UPDATE_EVERY = 3600
+UPDATE_RETRY = 120
+UPDATE_RETRIES_MAX = 2
 UPDATE_FILES = ("madium_core.py", "madium_autopatch.py", "MadiumAutoPatch.exe", "MadiumPatcher.exe", "Arreglar-Madium.exe")
 SETTINGS_FILE = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Madium", "Config", "settings.json")
 WATCH_FILE = os.path.join(os.path.dirname(SETTINGS_FILE), "crack-watch.json")
+FAILED_JSON = os.path.join(os.path.dirname(SETTINGS_FILE), "crack-failed.json")
 AGENT_FILE = os.path.join(os.path.dirname(SETTINGS_FILE), "crack-agent.json")
 AGENT_OBS_FILE = os.path.join(os.path.dirname(SETTINGS_FILE), "crack-agent-obs.json")
 REPAIR_FILE = os.path.join(os.path.dirname(SETTINGS_FILE), "crack-repair.json")
@@ -185,14 +189,15 @@ def find_patch_a2(data):
 def find_patch_b2(data, off_a):
     start = max(0, off_a - 0x2000)
     window = data[start:off_a]
+    cands = []
     for m in pattern_regex(PATCH_B2_PATTERN).finditer(window):
         pos = start + m.start()
         je = pos + 8
         rel = struct.unpack_from("<i", data, je + 2)[0]
         tgt = je + 6 + rel
-        if pos < tgt < pos + 0x1000:
-            return pos
-    return None
+        if pos < tgt < pos + 0x1000 and data[pos + 21:pos + 24] == b"\x48\x8b\x8d":
+            cands.append(pos)
+    return cands[0] if len(cands) == 1 else None
 
 
 def find_patch_c(data, sections):
@@ -318,7 +323,14 @@ def build_patched(data):
             out[off:off + len(pat)] = rep
         out = update_checksum(out)
         return out, "C"
-    return None, "no patch pattern matched (A hits=%d, A2 hits=%d)" % (len(hits), len(hits2))
+    b = ""
+    mc = _core()
+    if mc is not None and hasattr(mc, "app_build"):
+        try:
+            b = mc.app_build(data)
+        except Exception:
+            b = ""
+    return None, "Madium %s is not supported yet (this crack is for %s). Press Check for update." % (b or "?", MADIUM_VERSION_FALLBACK)
 
 
 def backup_original(data):
@@ -326,8 +338,10 @@ def backup_original(data):
     h = sha256(data)
     path = os.path.join(BACKUP_DIR, "Madium-%s.exe.orig" % h[:12])
     if not os.path.exists(path):
-        with open(path, "wb") as f:
+        tmp = path + ".new"
+        with open(tmp, "wb") as f:
             f.write(data)
+        os.replace(tmp, path)
     backups = sorted(
         (os.path.join(BACKUP_DIR, n) for n in os.listdir(BACKUP_DIR) if n.endswith(".exe.orig")),
         key=os.path.getmtime,
@@ -458,66 +472,164 @@ def _replace_file(dst, data):
         f.write(data)
     try:
         os.replace(tmp, dst)
+        return
     except PermissionError:
-        old = dst + ".old"
-        try:
-            if os.path.exists(old):
-                os.remove(old)
-        except Exception:
-            old = dst + ".old.%d" % int(time.time())
+        pass
+    old = dst + ".old"
+    try:
+        if os.path.exists(old):
+            os.remove(old)
+    except Exception:
+        old = dst + ".old.%d" % int(time.time())
+    moved = False
+    try:
         os.rename(dst, old)
+        moved = True
         os.replace(tmp, dst)
+    except Exception:
+        if moved:
+            try:
+                if os.path.exists(dst):
+                    os.remove(dst)
+                os.rename(old, dst)
+            except Exception:
+                pass
+        try:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+        except Exception:
+            pass
+        raise
+    try:
+        if os.path.exists(old):
+            os.remove(old)
+    except Exception:
+        pass
 
 
-def self_update(state, check_only=False):
-    """Check the public releases repo for a newer crack and update the AutoPatch files."""
-    now = time.time()
-    if state.get("update_check") and now - state["update_check"] < UPDATE_EVERY:
-        return state
-    state["update_check"] = now
+def _self_update_apply(state, latest, req, now, pend=None, force=False):
+    tries = dict((pend or {}).get("tries") or {})
+    errors = {}
+    changed = []
+    pending = []
+    for name, info in req.items():
+        dst = os.path.join(WORK, name)
+        want = info.get("sha256")
+        try:
+            if os.path.isfile(dst) and sha256(open(dst, "rb").read()) == want:
+                tries.pop(name, None)
+                continue
+            n = int(tries.get(name, 0))
+            if n > UPDATE_RETRIES_MAX and not force:
+                pending.append(name)
+                errors[name] = "gave up after %d retries" % UPDATE_RETRIES_MAX
+                continue
+            try:
+                data = _download(info["url"], 120)
+            except Exception as e:
+                tries[name] = n + 1
+                pending.append(name)
+                errors[name] = str(e)[:120]
+                log("self-update: %s failed: %s" % (name, e))
+                continue
+            if sha256(data) != want:
+                tries[name] = n + 1
+                pending.append(name)
+                errors[name] = "sha mismatch"
+                log("self-update: sha mismatch for %s" % name)
+                continue
+            _replace_file(dst, data)
+            changed.append(name)
+            tries.pop(name, None)
+        except Exception as e:
+            tries[name] = int(tries.get(name, 0)) + 1
+            pending.append(name)
+            errors[name] = str(e)[:120]
+            log("self-update: %s failed: %s" % (name, e))
+    for name, info in req.items():
+        dst = os.path.join(WORK, name)
+        try:
+            ok = os.path.isfile(dst) and sha256(open(dst, "rb").read()) == info.get("sha256")
+        except Exception:
+            ok = False
+        if not ok and name not in pending:
+            pending.append(name)
+            errors.setdefault(name, "missing")
+    if changed and "madium_core.py" in changed:
+        state["sig"] = None
+        state["sha256"] = None
+    if not pending:
+        state.pop("pending_update", None)
+        save_version(latest)
+        if changed:
+            log("SELF-UPDATED to %s (%s)" % (latest, ", ".join(changed)))
+            state["restart_app"] = latest
+            if "madium_autopatch.py" in changed or "MadiumAutoPatch.exe" in changed:
+                state["restart"] = True
+        else:
+            log("self-update: files already match v%s" % latest)
+        state["update"] = {"ok": True, "error": "", "files": changed, "ts": now}
+    else:
+        first = pending[0]
+        exhausted = all(int(tries.get(n, 0)) > UPDATE_RETRIES_MAX for n in pending)
+        state["pending_update"] = {"version": latest, "files": req, "pending": pending, "tries": tries,
+                                   "errors": errors, "ts": (pend or {}).get("ts") or now,
+                                   "last_try": now, "next_try": now + (UPDATE_EVERY if exhausted else UPDATE_RETRY)}
+        state["update"] = {"ok": False, "error": "%s (%s)" % (first, errors.get(first, "failed")), "files": pending, "ts": now}
+        log("self-update: v%s incomplete, retry in %ds (%s)" % (latest, UPDATE_RETRY if not exhausted else UPDATE_EVERY, ", ".join(pending)))
     save_state(state)
+    return state
+
+
+def self_update(state, check_only=False, force=False):
+    """Check the public releases repo for a newer crack and update the AutoPatch files.
+    Commits the new version only when every required file matches its sha; failed files stay
+    in state["pending_update"] and retry every UPDATE_RETRY seconds (max UPDATE_RETRIES_MAX)."""
+    now = time.time()
+    pend = state.get("pending_update") if isinstance(state.get("pending_update"), dict) else None
+    if pend and not force and not check_only:
+        if now < float(pend.get("next_try") or 0):
+            return state
+        req = pend.get("files") or {}
+        if req:
+            return _self_update_apply(state, str(pend.get("version") or ""), req, now, pend, force=force)
+    if not force and state.get("update_check") and now - state["update_check"] < UPDATE_EVERY:
+        return state
     try:
         manifest = json.loads(_download(UPDATE_MANIFEST, 20).decode("utf-8"))
     except Exception as e:
         log("self-update: manifest unavailable (%s)" % e)
+        if not check_only:
+            state["update"] = {"ok": False, "error": "version.json (%s)" % str(e)[:120], "files": [], "ts": now}
+            save_state(state)
         return state
     latest = str(manifest.get("version", ""))
+    state["update_check"] = now
     state["latest"] = latest
     state["latest_ts"] = now
     save_state(state)
     if check_only:
         return state
     local = load_version()
-    if not latest or _ver_tuple(latest) <= _ver_tuple(local):
+    if not latest or _ver_tuple(latest) < _ver_tuple(local):
         return state
+    if _ver_tuple(latest) == _ver_tuple(local) and not force:
+        if not pend:
+            return state
     files = manifest.get("files", {})
-    changed = []
+    req = {}
     for name in UPDATE_FILES:
         info = files.get(name)
-        if not info:
-            continue
-        dst = os.path.join(WORK, name)
-        try:
-            if os.path.isfile(dst) and sha256(open(dst, "rb").read()) == info.get("sha256"):
-                continue
-            data = _download(info["url"], 120)
-            if sha256(data) != info.get("sha256"):
-                log("self-update: sha mismatch for %s" % name)
-                continue
-            _replace_file(dst, data)
-            changed.append(name)
-        except Exception as e:
-            log("self-update: %s failed: %s" % (name, e))
-    if changed:
-        save_version(latest)
-        log("SELF-UPDATED to %s (%s)" % (latest, ", ".join(changed)))
-        if "madium_core.py" in changed:
-            state["sig"] = None
-            state["sha256"] = None
-        state["restart_app"] = latest
-        if "madium_autopatch.py" in changed or "MadiumAutoPatch.exe" in changed:
-            state["restart"] = True
-    return state
+        if info and info.get("url") and info.get("sha256"):
+            req[name] = {"url": info["url"], "sha256": info["sha256"]}
+    if pend and pend.get("version") == latest:
+        for name, info in (pend.get("files") or {}).items():
+            req.setdefault(name, info)
+    else:
+        pend = None
+    if not req:
+        return state
+    return _self_update_apply(state, latest, req, now, pend, force=force)
 
 
 def _proc_running(name):
@@ -608,6 +720,26 @@ def ensure_text(data):
         return data, "text-error(%s)" % e
 
 
+def _write_failed(rec):
+    try:
+        os.makedirs(os.path.dirname(FAILED_JSON), exist_ok=True)
+        tmp = FAILED_JSON + ".new"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(rec, f, indent=2)
+        os.replace(tmp, FAILED_JSON)
+    except Exception:
+        pass
+
+
+def _clear_failed():
+    for p in (FAILED_JSON, FAILED):
+        try:
+            if os.path.exists(p):
+                os.remove(p)
+        except Exception:
+            pass
+
+
 def process_once(exe_path, state):
     if not os.path.exists(exe_path):
         return state
@@ -647,6 +779,7 @@ def process_once(exe_path, state):
             except Exception as e:
                 log("TEXT APPLY FAILED: %s: %s" % (exe_path, e))
         log("already patched: %s sha=%s" % (exe_path, h[:16]))
+        _clear_failed()
         state.update({"exe": exe_path, "sig": sig, "sha256": h, "patched": True, "method": "existing"})
         save_state(state)
         return state
@@ -655,6 +788,14 @@ def process_once(exe_path, state):
         patched, method = build_patched(data)
     if patched is None:
         log("PATCH FAILED: %s sha=%s reason=%s" % (exe_path, h[:16], method))
+        b = ""
+        mc = _core()
+        if mc is not None and hasattr(mc, "app_build"):
+            try:
+                b = mc.app_build(data)
+            except Exception:
+                b = ""
+        _write_failed({"sha": h, "build": b, "reason": method, "ts": time.time()})
         try:
             with open(FAILED, "w", encoding="utf-8") as f:
                 f.write("%s\nsha256=%s\nreason=%s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), h, method))
@@ -671,11 +812,7 @@ def process_once(exe_path, state):
     except Exception as e:
         log("APPLY FAILED: %s: %s" % (exe_path, e))
         return state
-    try:
-        if os.path.exists(FAILED):
-            os.remove(FAILED)
-    except Exception:
-        pass
+    _clear_failed()
     log("PATCHED %s method=%s old=%s new=%s backup=%s" % (exe_path, method, h[:16], new_hash[:16], os.path.basename(backup)))
     state.update({"exe": exe_path, "sig": sig, "sha256": new_hash, "patched": True, "method": method, "ts": time.time()})
     save_state(state)
@@ -726,6 +863,7 @@ def _write_heartbeat(exe_path, state):
             "sha256": state.get("sha256"),
             "latest": state.get("latest"),
             "latest_ts": state.get("latest_ts"),
+            "update": state.get("update"),
         }
         os.makedirs(os.path.dirname(WATCH_FILE), exist_ok=True)
         tmp = WATCH_FILE + ".new"
@@ -878,15 +1016,60 @@ def _get_handler():
         return ""
 
 
-def _set_handler(folder):
+def _write_handler_cmd(cmd):
     import winreg
-    exe = os.path.join(folder, "RobloxPlayerBeta.exe")
     try:
         with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, r"Software\Classes\roblox-player\shell\open\command", 0, winreg.KEY_SET_VALUE) as k:
-            winreg.SetValueEx(k, "", 0, winreg.REG_SZ, '"%s" "%%1"' % exe)
+            winreg.SetValueEx(k, "", 0, winreg.REG_SZ, cmd)
         return True
     except Exception:
         return False
+
+
+def _set_handler(folder, state=None):
+    exe = os.path.join(folder, "RobloxPlayerBeta.exe")
+    cmd = '"%s" "%%1"' % exe
+    cur = _get_handler()
+    if cur and os.path.normcase(cur) != os.path.normcase(cmd):
+        st = state if state is not None else load_state()
+        if "roblox_handler_original" not in st:
+            st["roblox_handler_original"] = cur
+            if state is None:
+                save_state(st)
+            else:
+                save_state(state)
+    return _write_handler_cmd(cmd)
+
+
+def _restore_handler(state):
+    orig = (state or {}).get("roblox_handler_original")
+    if not orig:
+        return False
+    try:
+        ok = _write_handler_cmd(orig)
+        if ok:
+            state.pop("roblox_handler_original", None)
+        return ok
+    except Exception:
+        return False
+
+
+def _run_key_delete():
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", 0, winreg.KEY_SET_VALUE) as k:
+            winreg.DeleteValue(k, AGENT_TASK)
+        return True
+    except Exception:
+        return False
+
+
+def _remove_watch_file():
+    try:
+        if os.path.exists(WATCH_FILE):
+            os.remove(WATCH_FILE)
+    except Exception:
+        pass
 
 
 HOSTS_FILE = r"C:\Windows\System32\drivers\etc\hosts"
@@ -1121,7 +1304,7 @@ def _handler_guard(state):
     cur = _get_handler()
     if os.path.normcase(target) in os.path.normcase(cur or ""):
         return
-    if _set_handler(target):
+    if _set_handler(target, state):
         log("ROBLOX UPDATE BLOCKED: handler was %s -> restored %s" % (cur or "(empty)", target))
         cfg = _settings()
         if os.path.normcase(str(cfg.get("roblox.install_path", ""))) != os.path.normcase(target):
@@ -1166,17 +1349,24 @@ def roblox_watch(state):
         state.pop("app_blocked", None)
         save_state(state)
     installed_app = ""
+    exe_known = False
     try:
         exe_p = state.get("exe") or EXE
         if mc is not None and hasattr(mc, "app_build") and os.path.isfile(exe_p):
             installed_app = mc.app_build(open(exe_p, "rb").read())
+            exe_known = True
     except Exception:
         installed_app = ""
-    if installed_app and appv and _ver_gt(appv, installed_app):
+        exe_known = False
+    unknown_app = exe_known and not installed_app
+    if unknown_app or (installed_app and appv and _ver_gt(appv, installed_app)):
         if not state.get("app_pending"):
             state["app_pending"] = mver
             save_state(state)
-            log("MADIUM APP %s is out: the installed app is still %s, so Roblox stays on the old build until Madium updates" % (mver, installed_app))
+            if unknown_app:
+                log("MADIUM APP version is unknown: Roblox watch paused, the patched app keeps the old build; update the crack")
+            else:
+                log("MADIUM APP %s is out: the installed app is still %s, so Roblox stays on the old build until Madium updates" % (mver, installed_app))
         if _settings().get("crack.app_pending") != mver:
             _update_settings(**{"crack.app_pending": mver})
         if state.get("roblox_missing"):
@@ -1246,7 +1436,7 @@ def roblox_watch(state):
             break
     if target is None:
         target = patched[0]
-        if _set_handler(target):
+        if _set_handler(target, state):
             log("roblox watch: handler -> %s" % target)
         cfg = _settings()
         if os.path.normcase(str(cfg.get("roblox.install_path", ""))) != os.path.normcase(target):
@@ -1283,7 +1473,7 @@ def _find_original(exe_path):
         except Exception:
             continue
         v = mc.verify(data)
-        if v["license_patched"] or v["lifetime_text"] or v["brand_text"] or v["version_text"] or v.get("crack_ui"):
+        if not v.get("pe_valid") or v["license_patched"] or v["lifetime_text"] or v["brand_text"] or v["version_text"] or v.get("crack_ui"):
             continue
         return p, data
     return None, None
@@ -1303,20 +1493,30 @@ def restore_original(exe_path):
         return False
 
 
-def handle_requests(exe_path):
+def handle_requests(exe_path, state=None):
     """Process Restore original / Uninstall requests written by the Crack panel. Returns True to exit."""
     st = _settings()
+    if state is None:
+        state = load_state()
     if st.get("crack.uninstall_requested"):
         restore_original(exe_path)
         _hosts_block(False)
         _schtasks(["/Delete", "/TN", "MadiumAutoPatch", "/F"])
-        _update_settings(**{"crack.uninstall_requested": 0, "crack.restore_requested": 0, "crack.restored": True, "crack.roblox_missing": None, "crack.app_pending": None, "crack.roblox_blocked": None})
+        _run_key_delete()
+        _remove_watch_file()
+        _restore_handler(state)
+        save_state(state)
+        _update_settings(**{"crack.uninstall_requested": 0, "crack.restore_requested": 0, "crack.restored": True, "crack.block_pause": 0, "crack.roblox_missing": None, "crack.app_pending": None, "crack.roblox_blocked": None})
         log("UNINSTALLED: original Madium.exe restored, task removed")
         return True
     if st.get("crack.restore_requested"):
         if restore_original(exe_path):
             _schtasks(["/Change", "/TN", "MadiumAutoPatch", "/DISABLE"])
-            _update_settings(**{"crack.restore_requested": 0, "crack.restored": True, "crack.roblox_missing": None, "crack.app_pending": None})
+            _run_key_delete()
+            _remove_watch_file()
+            _restore_handler(state)
+            save_state(state)
+            _update_settings(**{"crack.restore_requested": 0, "crack.restored": True, "crack.block_pause": 0, "crack.roblox_missing": None, "crack.app_pending": None})
             log("RESTORE done: task disabled")
         else:
             _update_settings(**{"crack.restore_requested": 0})
@@ -1343,7 +1543,7 @@ AGENT_STEPS = {
     "roblox_patch": ["Open Madium, go to Versions and press Install into Roblox for the supported build.", "Or run Arreglar-Madium.exe."],
     "old_roblox": ["Close Roblox and Madium, then run Arreglar-Madium.exe; it removes old Roblox versions."],
     "mei_leftovers": ["Delete the old _MEI folders in %TEMP% (Disk Cleanup works too)."],
-    "hosts_block": ["Open Notepad as admin, edit C:\\Windows\\System32\\drivers\\etc\\hosts and remove the setup.rbxcdn.com lines.", "Or turn Block Roblox updates off in the Crack panel."],
+    "hosts_block": ["Open Notepad as admin, edit C:\\Windows\\System32\\drivers\\etc\\hosts and remove the setup.rbxcdn.com lines.", "Or turn Block Roblox updates off in the Crack panel.", "Or run Arreglar-Madium.exe as admin; it removes the hosts block for you."],
     "app_update": ["Open Madium and let it update itself; the crack re-patches it.", "If the new Madium needs a crack update, wait for the next release (Check for update in the Crack panel)."],
     "anticipate": ["Wait for the next Madium Crack release (Check for update in the Crack panel). The patched app keeps working with the old Roblox build."],
     "roblox_missing": ["Open Madium, go to Versions and install or repair the Roblox build.", "Or turn Auto-repair Roblox on in the Crack panel."],
@@ -1357,6 +1557,9 @@ AGENT_STEPS = {
     "backups_bloat": ["Delete old .exe.orig files in %LOCALAPPDATA%\\Madium\\AutoPatch\\backups and agent_backups."],
     "anticipate_bad": ["Open the Crack panel and press Check for update so the agent downloads the new Madium again."],
     "exe_orig_missing": ["Run Arreglar-Madium.exe to put the original Madium.exe backup back."],
+    "exe_leftovers": ["Close Madium and delete Madium.exe.new / Madium.exe.old in %LOCALAPPDATA%\\Madium\\Bin."],
+    "autopatch_files": ["Run Installer-1.1.2-crack.exe again or press Check for update in the Crack panel."],
+    "patch_failed": ["Press Check for update in the Crack panel.", "If Madium is newer than this crack, wait for a new crack release."],
 }
 _AGENT_CACHE = {"procs": 0.0, "proc_names": set(), "task": 0.0, "task_info": None, "defender": 0.0, "defender_paths": None,
                 "devents": 0.0, "def_events": None, "disk": 0.0, "disk_free": None, "folders": 0.0, "folder_info": None,
@@ -1648,6 +1851,34 @@ def _agent_version():
         return ""
 
 
+def _agent_failed():
+    try:
+        with open(FAILED_JSON, "r", encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else None
+    except Exception:
+        return None
+
+
+def _agent_clean_orig(path):
+    mc = _core()
+    try:
+        data = open(path, "rb").read()
+    except Exception:
+        return False
+    if mc is None:
+        return True
+    try:
+        v = mc.verify(data)
+    except Exception:
+        return False
+    if not v.get("pe_valid"):
+        return False
+    if v["license_patched"] or v["lifetime_text"] or v["brand_text"] or v["version_text"] or v.get("crack_ui"):
+        return False
+    return True
+
+
 def _agent_backup_plan():
     """Old backup files that can go when the backup folders grow too big."""
     now = time.time()
@@ -1669,13 +1900,24 @@ def _agent_backup_plan():
             total += st.st_size
             entries.append({"dir": d, "name": n, "path": p, "size": st.st_size, "mtime": st.st_mtime})
     plan = []
+    antic = _agent_ready() or {}
+    keep = ""
+    if antic.get("file"):
+        try:
+            keep = os.path.normcase(os.path.abspath(antic["file"]))
+        except Exception:
+            keep = ""
     if total > AGENT_BACKUP_MAX:
         for d in (BACKUP_DIR, AGENT_BACKUP_DIR, AGENT_READY_DIR):
             items = sorted([e for e in entries if e["dir"] == d], key=lambda e: -e["mtime"])
             for e in items[2:]:
+                if keep and os.path.normcase(os.path.abspath(e["path"])) == keep:
+                    continue
                 if now - e["mtime"] >= 86400:
                     plan.append(e)
     for e in entries:
+        if keep and os.path.normcase(os.path.abspath(e["path"])) == keep:
+            continue
         if e["dir"] == AGENT_READY_DIR and e["name"].lower().endswith(".exe") and now - e["mtime"] > 14 * 86400 and e not in plan:
             plan.append(e)
     return {"total": total, "files": plan}
@@ -1697,7 +1939,7 @@ def _agent_orig_backup():
             data = open(p, "rb").read()
             if mc is not None:
                 v = mc.verify(data)
-                if v["license_patched"] or v["lifetime_text"] or v["brand_text"] or v["version_text"] or v.get("crack_ui"):
+                if not v.get("pe_valid") or v["license_patched"] or v["lifetime_text"] or v["brand_text"] or v["version_text"] or v.get("crack_ui"):
                     continue
             m = os.path.getmtime(p)
         except Exception:
@@ -1868,10 +2110,10 @@ def _agent_pick(mem, cid, candidates, ctx=None):
         s = fx.get(name, {})
         cdict = s.get("ctx") or {}
         cs = cdict.get(ctx) if ctx else None
-        if ctx and cdict:
-            ok = int((cs or {}).get("ok", 0))
-            fail = int((cs or {}).get("fail", 0))
-            streak = int((cs or {}).get("streak", 0))
+        if ctx and cs is not None:
+            ok = int(cs.get("ok", 0))
+            fail = int(cs.get("fail", 0))
+            streak = int(cs.get("streak", 0))
         else:
             ok, fail, streak = int(s.get("ok", 0)), int(s.get("fail", 0)), int(s.get("streak", 0))
         if streak >= 2:
@@ -2201,7 +2443,57 @@ def _agent_fix_hosts(obs):
     _hosts_sync()
     if not _hosts_marked():
         return {"ok": True, "detail": "removed the Roblox update block from hosts", "why": why}
-    return {"ok": False, "detail": "the hosts file needs admin to edit", "why": why}
+    return {"ok": False, "detail": "the hosts file needs admin to edit", "why": why, "needs_admin": True}
+
+
+def _agent_leftovers(exe_path):
+    """Madium.exe.new / .old files left behind by an interrupted swap."""
+    folder = os.path.dirname(exe_path)
+    out = []
+    try:
+        for n in os.listdir(folder):
+            low = n.lower()
+            if low == "madium.exe.new" or low == "madium.exe.old" or low.startswith("madium.exe.old."):
+                out.append(os.path.join(folder, n))
+    except Exception:
+        pass
+    return out
+
+
+def _agent_fix_leftovers(obs):
+    why = "Madium.exe.new / .old files were left behind"
+    left = _agent_leftovers(obs["exe_path"])
+    removed = 0
+    for p in left:
+        try:
+            os.remove(p)
+            removed += 1
+        except Exception:
+            pass
+    if not _agent_leftovers(obs["exe_path"]):
+        return {"ok": True, "detail": "removed %d leftover Madium.exe file(s)" % removed, "why": why}
+    return {"ok": False, "detail": "leftover Madium.exe files are still there", "why": why}
+
+
+def _agent_autopatch_missing():
+    return [n for n in ("madium_core.py", "madium_autopatch.py", "MadiumAutoPatch.exe") if not os.path.isfile(os.path.join(WORK, n))]
+
+
+def _agent_fix_autopatch(obs):
+    why = "AutoPatch files were missing"
+    state = obs["state"]
+    before = _agent_autopatch_missing()
+    if not before:
+        return {"ok": True, "detail": "the AutoPatch files are already there", "why": why}
+    try:
+        self_update(state, force=True)
+    except Exception as e:
+        log("self-update repair failed: %s" % e)
+    still = _agent_autopatch_missing()
+    if not still:
+        return {"ok": True, "detail": "downloaded the missing AutoPatch files (" + ", ".join(before) + ")", "why": why}
+    err = (state.get("update") or {}).get("error") or "download failed"
+    return {"ok": False, "detail": "could not download " + ", ".join(still) + ": " + str(err)[:120], "why": why}
 
 
 def _agent_fix_mei(obs):
@@ -2236,6 +2528,9 @@ def _agent_fix_exe_patch(obs):
 
 def _agent_fix_version(obs):
     why = "crack_version.json did not match the installed crack files"
+    cur = _agent_version()
+    if cur and _ver_tuple(cur) >= _ver_tuple(CRACK_VERSION):
+        return {"ok": True, "detail": "crack_version.json is already v%s (kept)" % cur, "why": why}
     try:
         tmp = VERSION_FILE + ".new"
         with open(tmp, "w", encoding="utf-8") as f:
@@ -2262,7 +2557,7 @@ def _agent_fix_handler(obs):
     for p in patched:
         if inst and os.path.normcase(p) == inst:
             target = p
-    if not _set_handler(target):
+    if not _set_handler(target, obs.get("state")):
         return {"ok": False, "detail": "could not change the roblox-player handler", "why": why}
     try:
         _update_settings(**{"roblox.install_path": target})
@@ -2330,6 +2625,8 @@ AGENT_FIXES = {
     "exe_missing": [_agent_fix_exe_missing],
     "exe_patch": [_agent_fix_exe_patch],
     "exe_orig_missing": [_agent_fix_exe_orig],
+    "exe_leftovers": [_agent_fix_leftovers],
+    "autopatch_files": [_agent_fix_autopatch],
     "task_missing": [_agent_fix_task],
     "hosts_block": [_agent_fix_hosts],
     "mei_leftovers": [_agent_fix_mei],
@@ -2374,21 +2671,25 @@ def agent_tick(state, force=False):
                 continue
             old_folders.append(f)
     exe_backup = None
-    if os.path.isfile(exe_path + ".orig"):
+    if os.path.isfile(exe_path + ".orig") and _agent_clean_orig(exe_path + ".orig"):
         exe_backup = exe_path + ".orig"
     else:
         try:
             cands = [os.path.join(BACKUP_DIR, n) for n in os.listdir(BACKUP_DIR) if n.lower().endswith(".exe.orig")]
             cands = [p for p in cands if os.path.isfile(p)]
-            if cands:
-                exe_backup = max(cands, key=os.path.getmtime)
+            cands.sort(key=os.path.getmtime, reverse=True)
+            for p in cands:
+                if _agent_clean_orig(p):
+                    exe_backup = p
+                    break
         except Exception:
             exe_backup = None
     obs = {"now": now, "state": state, "exe_path": exe_path, "exe": _agent_exe(exe_path), "exe_backup": exe_backup,
            "madium_run": madium_run, "roblox_run": roblox_run, "folders": folders, "sup": sup, "mver": mver,
            "sup_folder": sup_folder, "files": files, "handler": handler, "panel": panel, "settings": st,
            "hosts": _hosts_marked(), "patched_folder": patched_folder, "sup_match": sup_match, "old_folders": old_folders,
-           "mei": _agent_mei(), "backup_plan": _agent_backup_plan(), "version": _agent_version()}
+           "mei": _agent_mei(), "backup_plan": _agent_backup_plan(), "version": _agent_version(),
+           "leftovers": _agent_leftovers(exe_path)}
     cases = []
     fixed = []
     pending = mem.get("pending")
@@ -2417,6 +2718,14 @@ def agent_tick(state, force=False):
             res = fn_map[name](obs)
         except Exception as e:
             res = {"ok": False, "detail": str(e)[:160]}
+        if not res.get("ok") and res.get("needs_admin"):
+            c = mem["cases"].setdefault(cid, {})
+            c["cooldown_until"] = now + 1800
+            c["last_ts"] = now
+            detail = str(res.get("detail") or "needs admin")
+            log("AGENT needs admin for %s (fix=%s): %s" % (cid, name, detail))
+            add_case(cid, title, detail + " \u2014 run Arreglar-Madium.exe as admin", name, "warn")
+            return False
         ok, detail = _agent_apply(mem, cid, name, res, cands, now, ctx)
         if ok:
             fixed.append((cid, name, detail))
@@ -2434,9 +2743,13 @@ def agent_tick(state, force=False):
             fixed.append((cid, pending.get("fix"), "client attached after the fix"))
             mem.pop("pending", None)
         elif now > float(pending.get("deadline", 0)):
-            _agent_record(mem, cid, pending.get("fix"), False, "client still not attached after the fix", pcands, now, pctx)
-            mem.pop("pending", None)
-            add_case(cid, "Roblox client not attached", "still not attached after the fix", pending.get("fix"), _agent_state(mem, cid, now))
+            if cid == "attach_stuck" and (not panel["fresh"] or panel["clients"] == 0):
+                mem.pop("pending", None)
+                log("pending cancelled: client closed")
+            else:
+                _agent_record(mem, cid, pending.get("fix"), False, "client still not attached after the fix", pcands, now, pctx)
+                mem.pop("pending", None)
+                add_case(cid, "Roblox client not attached", "still not attached after the fix", pending.get("fix"), _agent_state(mem, cid, now))
         else:
             add_case(cid, "Roblox client not attached", "waiting for the client to attach", pending.get("fix"), "warn")
 
@@ -2447,7 +2760,7 @@ def agent_tick(state, force=False):
             pass
         elif not cases or cases[-1]["id"] != cid:
             add_case(cid, "Madium.exe", "Madium.exe is missing and there is no backup", "", "manual")
-    elif not os.path.isfile(exe_path + ".orig"):
+    elif not os.path.isfile(exe_path + ".orig") and obs.get("exe_backup"):
         run_case("exe_orig_missing", "Madium backup", True, {"restore_orig": _agent_fix_exe_orig}, "Madium.exe.orig is missing")
 
     # 2. Scheduled task missing, disabled or pointing to a missing or old file.
@@ -2560,7 +2873,13 @@ def agent_tick(state, force=False):
         run_case("exe_patch", "Madium patch", True, {"repatch": _agent_fix_exe_patch}, "Madium.exe is not fully patched")
 
     # 9b. Things the agent fixes on its own when they are broken.
-    if obs["version"] != CRACK_VERSION:
+    if obs.get("leftovers"):
+        run_case("exe_leftovers", "Madium.exe leftovers", True, {"clean_leftovers": _agent_fix_leftovers}, "leftover Madium.exe.new / .old files")
+    miss = _agent_autopatch_missing()
+    if miss:
+        run_case("autopatch_files", "AutoPatch files", True, {"redownload": _agent_fix_autopatch}, "AutoPatch files are missing: " + ", ".join(miss))
+    cur_ver = obs["version"]
+    if (not cur_ver) or _ver_tuple(cur_ver) < _ver_tuple(CRACK_VERSION):
         run_case("version_stale", "Crack version file", True, {"sync_version": _agent_fix_version}, "crack_version.json is not v" + CRACK_VERSION)
     if not _agent_handler_ok(obs):
         run_case("handler_wrong", "Roblox shortcut", True, {"fix_handler": _agent_fix_handler}, "Roblox opens from a folder without the Madium files")
@@ -2578,6 +2897,9 @@ def agent_tick(state, force=False):
             run_case("anticipate_bad", "Madium update", True, {"rebuild_ready": _agent_fix_anticipate}, "the ready patch for Madium %s is broken" % sw)
 
     # 9c. Things the agent only reports.
+    failed = _agent_failed()
+    if failed and failed.get("reason"):
+        add_case("patch_failed", "Madium patch", str(failed["reason"]), "", "warn")
     appv2 = st.get("crack.app_pending") or state.get("app_blocked") or state.get("app_pending")
     if appv2:
         add_case("app_update", "Madium update", "Madium %s is out, waiting for a crack update" % appv2, "", "warn")
@@ -2861,13 +3183,13 @@ def main():
         state["update_check"] = 0
     if once:
         state = process_once(exe_path, state)
-        state = self_update(state)
+        state = self_update(state, force=force_update)
         _write_heartbeat(exe_path, state)
         return
     log("autopatch watcher started (exe=%s)" % exe_path)
     while True:
         try:
-            if handle_requests(exe_path):
+            if handle_requests(exe_path, state):
                 return
             requested = bool(_settings().get("crack.update_requested"))
             if requested:
@@ -2886,7 +3208,9 @@ def main():
             state, _ = repair_request(exe_path, state)
             state = process_once(exe_path, state)
             cleanup_old(exe_path)
-            if requested or _settings().get("crack.auto_update") is not False:
+            if requested:
+                state = self_update(state, force=True)
+            elif _settings().get("crack.auto_update") is not False:
                 state = self_update(state)
             elif check_req:
                 state = self_update(state, check_only=True)

@@ -155,9 +155,10 @@
       '<div class="mc-k">Auto-patch</div><div class="mc-v" data-mc="v-watch">\u2026</div>' +
       '<div class="mc-k">Blocker</div><div class="mc-v" data-mc="v-block">\u2026</div>' +
       '<div class="mc-k">Agent</div><div class="mc-v" data-mc="v-agent">\u2026</div>' +
+      '<div class="mc-k">Failed</div><div class="mc-v" data-mc="v-failed">\u2026</div>' +
       '</div>' +
       '<div class="mc-row"><button class="mc-b mc-primary" data-mc="diag">Diagnose</button><button class="mc-b mc-primary" data-mc="repair">Repair everything</button><button class="mc-b" data-mc="agent">Run agent now</button><button class="mc-b" data-mc="upd">Check for update</button><button class="mc-b" data-mc="log">Changelog</button><button class="mc-b" data-mc="logs">Logs</button><button class="mc-b mc-primary" data-mc="watch-start" hidden>Start watcher</button></div>' +
-      '<div class="mc-row"><label class="mc-tog"><input type="checkbox" data-mc="auto"><span>Auto-update</span></label><button class="mc-b mc-danger" data-mc="restore">Restore original</button><button class="mc-b mc-danger" data-mc="uninstall">Uninstall</button></div>' +
+      '<div class="mc-row"><label class="mc-tog"><input type="checkbox" data-mc="auto"><span>Auto-update</span></label><button class="mc-b" data-mc="pause">Pause 1 h</button><button class="mc-b" data-mc="copydiag">Copy diagnostics</button><button class="mc-b mc-danger" data-mc="restore">Restore original</button><button class="mc-b mc-danger" data-mc="uninstall">Uninstall</button></div>' +
       '<div class="mc-sec">Crack extras</div>' +
       '<div class="mc-togs">' +
       '<label class="mc-tog"><input type="checkbox" data-mc="t-block"><span>Block Roblox updates</span></label>' +
@@ -192,8 +193,9 @@
     } catch (e) {}
     var els = document.querySelectorAll('[data-mc="v-watch"]');
     if (!els.length) { agentTick(); return; }
-    var w = null;
+    var w = null, f = null;
     try { w = JSON.parse(await fsRead("Config\\crack-watch.json")); } catch (e) {}
+    try { f = JSON.parse(await fsRead("Config\\crack-failed.json")); } catch (e) {}
     var now = Date.now() / 1000, txt, cls = "mc-bad";
     if (w && w.ts) {
       var age = now - Number(w.ts);
@@ -203,6 +205,12 @@
     for (var i = 0; i < els.length; i++) { els[i].textContent = txt; els[i].className = "mc-v " + cls; }
     var ws = document.querySelectorAll('[data-mc="watch-start"]');
     for (var j = 0; j < ws.length; j++) ws[j].hidden = cls === "mc-ok";
+    var fels = document.querySelectorAll('[data-mc="v-failed"]');
+    for (var q = 0; q < fels.length; q++) {
+      fels[q].textContent = f && f.reason ? f.reason : "none";
+      fels[q].className = "mc-v" + (f && f.reason ? " mc-bad" : "");
+    }
+    applyAll();
     agentTick();
   }
 
@@ -237,6 +245,11 @@
       else if (a.status === "manual") txt = "needs manual: " + a.summary + " \u00b7 " + fmtAgo(age) + " ago";
       else txt = a.summary + " \u00b7 checked " + fmtAgo(age) + " ago";
     } else txt = "no report yet";
+    if (!a || !a.ts || now - Number(a.ts) > 60) {
+      var f = null;
+      try { f = JSON.parse(await fsRead("Config\\crack-failed.json")); } catch (e) {}
+      if (f && f.reason) { txt = "patch failed: " + f.reason; cls = "mc-bad"; }
+    }
     for (var i = 0; i < els.length; i++) { els[i].textContent = txt; els[i].className = "mc-v " + cls; }
   }
 
@@ -326,6 +339,24 @@
     set("v-madium", mv);
     set("v-roblox", (iv || sup || "?") + (patched ? " \u00b7 patched" : " \u00b7 not patched") + (sup && iv && iv !== sup ? " \u00b7 Madium supports " + sup : ""));
     set("v-clients", att + " attached / " + inst.length + " running");
+    applySettings(root);
+    watchTick();
+  }
+
+  function pauseUntil() {
+    var p = settings["crack.block_pause"];
+    return (typeof p === "number" && p > Date.now() / 1000) ? p : 0;
+  }
+
+  function curRoot() { return document.getElementById("mc-panel") || document.getElementById("mc-settings"); }
+
+  function applyAll() {
+    var rs = document.querySelectorAll("#mc-panel,#mc-settings");
+    for (var i = 0; i < rs.length; i++) applySettings(rs[i]);
+  }
+
+  function applySettings(root) {
+    if (!root) return;
     var chk = function (n, v) { var el = root.querySelector('[data-mc="' + n + '"]'); if (el) el.checked = !!v; };
     chk("auto", settings["crack.auto_update"] !== false);
     chk("t-stats", settings["crack.stats_overlay"] === true);
@@ -333,10 +364,49 @@
     chk("t-autorepair", settings["crack.auto_repair"] !== false);
     chk("t-autorestart", settings["crack.auto_restart"] !== false);
     var bl = settings["crack.roblox_blocked"], ms = settings["crack.roblox_missing"], pend = settings["crack.app_pending"];
-    set("v-block", settings["crack.block_updates"] === false ? "off" : (pend ? "paused \u00b7 Madium " + pend + " update pending" : (ms && ms.supported ? "missing " + ms.supported : (bl && bl.version ? "on \u00b7 blocked " + bl.version : "on"))));
+    var pu = pauseUntil();
+    var set = function (n, v) { var el = root.querySelector('[data-mc="' + n + '"]'); if (el) el.textContent = v; };
+    set("v-block", settings["crack.block_updates"] === false ? "off" : (pu ? "paused " + fmtDur(pu - Date.now() / 1000) : (pend ? "paused \u00b7 Madium " + pend + " update pending" : (ms && ms.supported ? "missing " + ms.supported : (bl && bl.version ? "on \u00b7 blocked " + bl.version : "on")))));
+    var pb = root.querySelector('[data-mc="pause"]');
+    if (pb) pb.textContent = pu ? "Paused " + fmtDur(pu - Date.now() / 1000) : "Pause 1 h";
     var cs = root.querySelector('[data-mc="clipsec"]');
     if (cs) cs.value = String(Number(settings["crack.clip_seconds"]) || 15);
-    watchTick();
+  }
+
+  function pauseBlock(ui) {
+    var pu = pauseUntil();
+    var v = pu ? 0 : Math.floor(Date.now() / 1000) + 3600;
+    settings["crack.block_pause"] = v;
+    try { SET.set_value("crack.block_pause", v); } catch (e) {}
+    applyAll();
+    ui.log(v ? "Roblox updates unblocked for 1 hour." : "Roblox update block is back on.", "mc-ok");
+  }
+
+  async function copyDiag(ui) {
+    var rel = null, h = null, w = null, vf = null, txt = "";
+    try { rel = await inv("get_madium_release"); } catch (e) {}
+    try { h = await inv("inspect_install_health", { path: null }); } catch (e) {}
+    try { w = JSON.parse(await fsRead("Config\\crack-watch.json")); } catch (e) {}
+    try { vf = JSON.parse(await fsRead("AutoPatch\\crack_version.json")); } catch (e) {}
+    try { txt = await fsRead("AutoPatch\\autopatch.log"); } catch (e) {}
+    var mv = rel && rel.Versions && rel.Versions.Software ? rel.Versions.Software : "?";
+    var sup = rel && rel.Versions && rel.Versions.FileVersion ? rel.Versions.FileVersion : "?";
+    var ins = (h && h.install) || {};
+    var lines = [
+      "Madium Crack v" + VERSION + " \u00b7 Madium " + mv + " \u00b7 supports Roblox " + sup,
+      "Roblox " + (ins.file_version || "?") + (ins.patched ? " patched" : " not patched"),
+      "Crack files v" + ((vf && vf.version) || "?") + " \u00b7 watcher v" + ((w && w.version) || "?") + " \u00b7 latest " + ((w && w.latest) || (S.latest && S.latest.version) || "?"),
+      "Madium exe sha256 " + (ins.sha256 || (w && w.sha256) || "?"),
+      "Update " + (w && w.update ? (w.update.ok ? "ok" : "failed: " + (w.update.error || "?")) : "not checked")
+    ];
+    var logl = String(txt || "").split(/\r?\n/).filter(function (l) { return l.trim(); }).slice(-8);
+    lines.push("--- log ---");
+    for (var i = 0; i < logl.length; i++) lines.push(logl[i]);
+    try {
+      if (!navigator.clipboard || !navigator.clipboard.writeText) throw new Error("no clipboard");
+      await navigator.clipboard.writeText(lines.join("\n"));
+      ui.log("Diagnostics copied to the clipboard.", "mc-ok");
+    } catch (e) { ui.log("Could not copy diagnostics: " + e, "mc-bad"); }
   }
 
   async function findTarget() {
@@ -417,6 +487,9 @@
       var newer = cmp(j.version, VERSION) > 0;
       row(!newer, "Crack v" + VERSION + (newer ? " \u2014 v" + j.version + " is available" : " is the latest"));
     } else log("Could not check GitHub for crack updates.");
+    var ff = null;
+    try { ff = JSON.parse(await fsRead("Config\\crack-failed.json")); } catch (e) {}
+    if (ff && ff.reason) row(false, "Last patch failed: " + ff.reason);
     log(bad ? bad + " thing(s) need attention." : "Everything looks good.", bad ? "mc-bad" : "mc-ok");
   }
 
@@ -457,6 +530,7 @@
     ui.log("Asking the auto-patch to update to v" + ver + "\u2026");
     try { await SET.set_value("crack.update_requested", Date.now()); } catch (e) { ui.log("Could not save the request: " + e, "mc-bad"); return; }
     ui.log("Downloading v" + ver + "\u2026 the auto-patch re-patches Madium when it finishes.");
+    var t0 = Date.now(), res = null;
     for (var i = 0; i < 45; i++) {
       await sleep(2000);
       var t = null;
@@ -471,6 +545,15 @@
         if (cell) cell.textContent = "v" + v;
         return;
       }
+      var w = null;
+      try { w = JSON.parse(await fsRead("Config\\crack-watch.json")); } catch (e) {}
+      var u = w && w.update;
+      if (u && Number(u.ts || 0) * 1000 >= t0 - 3000 && (u.ok || u.error)) { res = u; break; }
+    }
+    if (res) {
+      if (res.ok) ui.log("Update done: files for v" + ver + " are ready.", "mc-ok");
+      else ui.log("Update failed: " + (res.error || "unknown error"), "mc-bad");
+      return;
     }
     ui.log("The update is still running in the background. Restart Madium in a minute to see the new version.", "mc-bad");
   }
@@ -728,6 +811,8 @@
     var rb = q("restore"); if (rb) arm(rb, restoreOriginal);
     var ub = q("uninstall"); if (ub) arm(ub, uninstall);
     on("auto", "change", function (el) { setAuto(el.checked); });
+    on("pause", "click", function () { pauseBlock(ui); });
+    on("copydiag", "click", function () { copyDiag(ui); });
     var tog = function (name, key, after) {
       on(name, "change", function (el) {
         try { SET.set_value(key, el.checked); } catch (e) {}
@@ -840,8 +925,8 @@
     }
   }
 
-  window.__madiumCrack = { version: VERSION, open: open, close: close, repair: repair, repairRun: repairRun, diagnose: diagnose, checkUpdate: checkUpdate, refresh: loadAccounts, hud: hudShow, hudOff: hudRemove, recordClip: recordClip, autoRepair: autoRepair, watchTick: watchTick, showLog: showLog, agentTick: agentTick, agentRun: agentRun, watcherStart: watcherStart };
-  if (SET && SET.subscribe) { try { SET.subscribe(function (v) { settings = v || {}; hudSync(); }); } catch (e) {} }
+  window.__madiumCrack = { version: VERSION, open: open, close: close, repair: repair, repairRun: repairRun, diagnose: diagnose, checkUpdate: checkUpdate, refresh: loadAccounts, hud: hudShow, hudOff: hudRemove, recordClip: recordClip, autoRepair: autoRepair, watchTick: watchTick, showLog: showLog, agentTick: agentTick, agentRun: agentRun, watcherStart: watcherStart, copyDiag: copyDiag, pauseBlock: pauseBlock, applySettings: applySettings };
+  if (SET && SET.subscribe) { try { SET.subscribe(function (v) { settings = v || {}; hudSync(); applyAll(); }); } catch (e) {} }
   css();
   loadAccounts();
   hudSync();
