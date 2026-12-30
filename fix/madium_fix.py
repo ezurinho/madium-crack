@@ -168,7 +168,7 @@ def start_madium():
     exe = madium_exe()
     if os.path.isfile(exe):
         try:
-            subprocess.Popen([exe], cwd=os.path.dirname(exe), env=setup._child_env())
+            subprocess.Popen([exe], cwd=os.path.dirname(exe), env=setup._child_env(), close_fds=True)
             return True
         except Exception:
             pass

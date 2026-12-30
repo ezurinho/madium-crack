@@ -29,6 +29,29 @@ ORIGINAL_SHA = ORIGINAL_SHAS[-1]
 OFFICIAL_URL = "https://165.245.199.89/ui/Madium.exe"
 
 
+def _ver_tuple(v):
+    try:
+        return tuple(int(x) for x in str(v).strip().split(".")[:4])
+    except Exception:
+        return (0,)
+
+
+def installed_crack_version(base=None):
+    ap_dir = os.path.join(base or DEFAULT_DIR, "AutoPatch")
+    try:
+        with open(os.path.join(ap_dir, "crack_version.json"), "r", encoding="utf-8") as f:
+            return str(json.load(f).get("version") or "")
+    except Exception:
+        return ""
+
+
+def newer_installed(base=None):
+    iv = installed_crack_version(base)
+    if iv and _ver_tuple(iv) > _ver_tuple(mc.CRACK_VERSION):
+        return iv
+    return ""
+
+
 def resource_path(name):
     base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
     return os.path.join(base, name)
@@ -172,13 +195,17 @@ def _run_key_set(frozen, exe_path):
 def setup_autopatch(target_dir, log_path=None):
     ap_dir = os.path.join(target_dir, "AutoPatch")
     os.makedirs(ap_dir, exist_ok=True)
-    for name in ("madium_autopatch.py", "madium_core.py", "MadiumAutoPatch.exe"):
-        src = _find_file(name)
-        if src:
-            try:
-                shutil.copyfile(src, os.path.join(ap_dir, name))
-            except Exception as e:
-                log("autopatch copy %s failed: %s" % (name, e), log_path)
+    newer = newer_installed(target_dir)
+    if newer:
+        log("autopatch: installed crack v%s is newer than this tool (v%s); keeping the installed files" % (newer, mc.CRACK_VERSION), log_path)
+    else:
+        for name in ("madium_autopatch.py", "madium_core.py", "MadiumAutoPatch.exe"):
+            src = _find_file(name)
+            if src:
+                try:
+                    shutil.copyfile(src, os.path.join(ap_dir, name))
+                except Exception as e:
+                    log("autopatch copy %s failed: %s" % (name, e), log_path)
     exe_path = os.path.join(target_dir, "Bin", "Madium.exe")
     frozen = os.path.join(ap_dir, "MadiumAutoPatch.exe")
     user = "%s\\%s" % (os.environ.get("USERDOMAIN", ""), os.environ.get("USERNAME", ""))
@@ -284,6 +311,10 @@ def _patch_download(dl, log_path):
 
 def patch_installed(log_path=None):
     base = install_dir_from_state()
+    newer = newer_installed(base)
+    if newer:
+        log("installed crack v%s is newer than this tool (v%s): keeping it. Download the new Arreglar-Madium or Installer from GitHub." % (newer, mc.CRACK_VERSION), log_path)
+        return True
     bin_dir = os.path.join(base, "Bin")
     exe = os.path.join(bin_dir, "Madium.exe")
     dl = exe + ".download"
@@ -841,7 +872,7 @@ def main():
         with zipfile.ZipFile(resource_path("official_app.zip")) as z:
             z.extractall(tmp)
         installer = os.path.join(tmp, "MadiumInstaller.exe")
-        proc = subprocess.Popen([installer], cwd=tmp, env=_child_env())
+        proc = subprocess.Popen([installer], cwd=tmp, env=_child_env(), close_fds=True)
         done = threading.Event()
 
         def watch():

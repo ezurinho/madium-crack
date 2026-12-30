@@ -147,6 +147,7 @@ Current release: **v1.21.0** (`version.json` in `ezurinho/madium-crack`).
 - **Start watcher button**: when the Auto-patch row says `no heartbeat yet` or `not running`, the panel shows a **Start watcher** button that launches `AutoPatch\MadiumAutoPatch.exe` and waits for the heartbeat (`Auto-patch is running (vX).`).
 - **Installer and Arreglar-Madium always start the watcher**: task registration tries the XML task, then a simple logon task, then the HKCU Run key, and the watcher is launched even when Task Scheduler fails. Both wait up to 15 s for the heartbeat and log `autopatch: task registered + watcher started (heartbeat ok)` or `pending`; Arreglar-Madium logs `Auto-patch watcher: running.` or the steps to start it.
 - **Fixed**: the agent no longer counts `_MEI` temp folders that a running app still uses (it checks if a file inside is locked), so the panel stops asking for a manual fix while Madium is open.
+- **Fixed**: an older Arreglar-Madium or Installer no longer downgrades a newer installed crack: it keeps the newer files and says to download the new tool. The installer and Arreglar-Madium also start Madium with `close_fds` so Windows never shows a "Failed to remove temporary directory" warning.
 - **Still 4.1.2**: license Patch A2 + B2, Lifetime, made by Ezur746, `crack v1.21.0 · Madium 4.1.2`, 4.1.0 / 4.1.1 / 4.1.2 supported (asset 132,542 of 135,367 / 146,567 of 151,398 / 147,805 of 152,751 bytes).
 
 ### What is new in v1.20.0
