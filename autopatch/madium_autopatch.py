@@ -1583,8 +1583,34 @@ def _agent_exe(exe_path):
     return info
 
 
+def _mei_in_use(p):
+    """True when a file inside the folder is open in another process (a running app)."""
+    try:
+        names = os.listdir(p)
+    except Exception:
+        return False
+    k32 = ctypes.windll.kernel32
+    k32.CreateFileW.restype = ctypes.c_void_p
+    k32.CreateFileW.argtypes = [ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p]
+    k32.CloseHandle.argtypes = [ctypes.c_void_p]
+    for n in names[:80]:
+        fp = os.path.join(p, n)
+        try:
+            if not os.path.isfile(fp):
+                continue
+        except Exception:
+            continue
+        h = k32.CreateFileW(fp, 0x00010000, 0, None, 3, 0x02000000, None)
+        if h in (None, 0xFFFFFFFFFFFFFFFF, 0xFFFFFFFF):
+            if k32.GetLastError() in (5, 32, 33):
+                return True
+        else:
+            k32.CloseHandle(h)
+    return False
+
+
 def _agent_mei():
-    """Leftover PyInstaller _MEI temp folders older than one hour."""
+    """Leftover PyInstaller _MEI temp folders older than one hour that no process uses."""
     out = []
     tmp = os.environ.get("TEMP") or os.environ.get("TMP") or ""
     own = getattr(sys, "_MEIPASS", None)
@@ -1604,6 +1630,8 @@ def _agent_mei():
             if own and os.path.normcase(os.path.abspath(p)) == own:
                 continue
             if now - os.path.getmtime(p) < 3600:
+                continue
+            if _mei_in_use(p):
                 continue
             out.append(p)
         except Exception:
