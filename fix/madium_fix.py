@@ -101,6 +101,14 @@ def ensure_madium(logf, sandbox=None):
         setup.setup_autopatch(setup.install_dir_from_state(), LOG_PATH)
     except Exception as e:
         logf("AutoPatch: %s" % e)
+    try:
+        age = setup._heartbeat_age() if hasattr(setup, "_heartbeat_age") else None
+        if age is not None and age < 30:
+            logf("Auto-patch watcher: running.")
+        else:
+            logf("Auto-patch watcher: not running yet. Open Madium and check the Crack panel, or run Installer-1.1.2-crack.exe as admin.")
+    except Exception:
+        pass
     return True
 
 

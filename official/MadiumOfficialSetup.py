@@ -139,6 +139,36 @@ def _find_file(name):
     return None
 
 
+def _heartbeat_age():
+    try:
+        p = os.path.join(DEFAULT_DIR, "Config", "crack-watch.json")
+        j = json.load(open(p, encoding="utf-8"))
+        return time.time() - float(j.get("ts") or 0)
+    except Exception:
+        return None
+
+
+def _wait_heartbeat(timeout=15):
+    end = time.time() + timeout
+    while time.time() < end:
+        age = _heartbeat_age()
+        if age is not None and age < 20:
+            return True
+        time.sleep(0.5)
+    return False
+
+
+def _run_key_set(frozen, exe_path):
+    try:
+        import winreg
+        with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", 0, winreg.KEY_SET_VALUE) as k:
+            winreg.SetValueEx(k, AUTOPATCH_TASK, 0, winreg.REG_SZ, '"%s" --exe "%s"' % (frozen, exe_path))
+        return True
+    except Exception as e:
+        log("autopatch: run key failed: %s" % e)
+        return False
+
+
 def setup_autopatch(target_dir, log_path=None):
     ap_dir = os.path.join(target_dir, "AutoPatch")
     os.makedirs(ap_dir, exist_ok=True)
@@ -155,19 +185,32 @@ def setup_autopatch(target_dir, log_path=None):
     xml_path = os.path.join(ap_dir, "madium-autopatch-task.xml")
     if os.path.isfile(frozen):
         args = '--exe "%s"' % exe_path
-        with open(xml_path, "w", encoding="utf-16") as f:
-            f.write(_task_xml(AUTOPATCH_TASK, frozen, args, user))
-        r = subprocess.run(["schtasks", "/Create", "/TN", AUTOPATCH_TASK, "/XML", xml_path, "/F"],
-                           capture_output=True, creationflags=NO_WINDOW, timeout=60)
-        if r.returncode != 0:
-            log("autopatch: task register failed", log_path)
-            return False
+        registered = False
+        try:
+            with open(xml_path, "w", encoding="utf-16") as f:
+                f.write(_task_xml(AUTOPATCH_TASK, frozen, args, user))
+            r = subprocess.run(["schtasks", "/Create", "/TN", AUTOPATCH_TASK, "/XML", xml_path, "/F"],
+                               capture_output=True, creationflags=NO_WINDOW, timeout=60)
+            registered = r.returncode == 0
+        except Exception as e:
+            log("autopatch: task register error: %s" % e, log_path)
+        if not registered:
+            try:
+                r = subprocess.run(["schtasks", "/Create", "/TN", AUTOPATCH_TASK, "/TR", '"%s" %s' % (frozen, args),
+                                    "/SC", "ONLOGON", "/RL", "LIMITED", "/F"], capture_output=True, creationflags=NO_WINDOW, timeout=60)
+                registered = r.returncode == 0
+            except Exception:
+                registered = False
+        if not registered:
+            log("autopatch: task register failed, using the Run key", log_path)
+            registered = _run_key_set(frozen, exe_path)
         try:
             subprocess.Popen([frozen, "--exe", exe_path], creationflags=NO_WINDOW, env=_child_env(), close_fds=True)
         except Exception as e:
             log("autopatch: watcher start failed: %s" % e, log_path)
-        log("autopatch: task registered + watcher started (frozen)", log_path)
-        return True
+        hb = _wait_heartbeat(15)
+        log("autopatch: task %s + watcher started (heartbeat %s)" % ("registered" if registered else "failed", "ok" if hb else "pending"), log_path)
+        return bool(registered or hb)
     script = os.path.join(ap_dir, "madium_autopatch.py")
     pythonw = find_pythonw()
     if not pythonw or not os.path.isfile(script):
@@ -177,19 +220,31 @@ def setup_autopatch(target_dir, log_path=None):
     with open(vbs, "w", encoding="utf-8") as f:
         f.write('Set sh = CreateObject("WScript.Shell")\r\n')
         f.write('sh.Run """%s"" ""%s""", 0, False\r\n' % (pythonw, script))
-    with open(xml_path, "w", encoding="utf-16") as f:
-        f.write(_task_xml(AUTOPATCH_TASK, "wscript.exe", '//nologo "%s"' % vbs, user))
-    r = subprocess.run(["schtasks", "/Create", "/TN", AUTOPATCH_TASK, "/XML", xml_path, "/F"],
-                       capture_output=True, creationflags=NO_WINDOW, timeout=60)
-    if r.returncode != 0:
-        log("autopatch: task register failed", log_path)
-        return False
+    registered = False
+    try:
+        with open(xml_path, "w", encoding="utf-16") as f:
+            f.write(_task_xml(AUTOPATCH_TASK, "wscript.exe", '//nologo "%s"' % vbs, user))
+        r = subprocess.run(["schtasks", "/Create", "/TN", AUTOPATCH_TASK, "/XML", xml_path, "/F"],
+                           capture_output=True, creationflags=NO_WINDOW, timeout=60)
+        registered = r.returncode == 0
+    except Exception as e:
+        log("autopatch: task register error: %s" % e, log_path)
+    if not registered:
+        log("autopatch: task register failed, using the Run key", log_path)
+        try:
+            import winreg
+            with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", 0, winreg.KEY_SET_VALUE) as k:
+                winreg.SetValueEx(k, AUTOPATCH_TASK, 0, winreg.REG_SZ, 'wscript.exe //nologo "%s"' % vbs)
+            registered = True
+        except Exception as e:
+            log("autopatch: run key failed: %s" % e, log_path)
     try:
         subprocess.run(["wscript.exe", "//nologo", vbs], creationflags=NO_WINDOW, timeout=30)
     except Exception as e:
         log("autopatch: watcher start failed: %s" % e, log_path)
-    log("autopatch: task registered + watcher started", log_path)
-    return True
+    hb = _wait_heartbeat(15)
+    log("autopatch: task %s + watcher started (heartbeat %s)" % ("registered" if registered else "failed", "ok" if hb else "pending"), log_path)
+    return bool(registered or hb)
 
 
 def install_dir_from_state():
