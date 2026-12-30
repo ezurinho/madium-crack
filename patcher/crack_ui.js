@@ -156,7 +156,7 @@
       '<div class="mc-k">Blocker</div><div class="mc-v" data-mc="v-block">\u2026</div>' +
       '<div class="mc-k">Agent</div><div class="mc-v" data-mc="v-agent">\u2026</div>' +
       '</div>' +
-      '<div class="mc-row"><button class="mc-b mc-primary" data-mc="diag">Diagnose</button><button class="mc-b" data-mc="agent">Run agent now</button><button class="mc-b" data-mc="upd">Check for update</button><button class="mc-b" data-mc="log">Changelog</button><button class="mc-b" data-mc="logs">Logs</button><button class="mc-b mc-primary" data-mc="watch-start" hidden>Start watcher</button></div>' +
+      '<div class="mc-row"><button class="mc-b mc-primary" data-mc="diag">Diagnose</button><button class="mc-b mc-primary" data-mc="repair">Repair everything</button><button class="mc-b" data-mc="agent">Run agent now</button><button class="mc-b" data-mc="upd">Check for update</button><button class="mc-b" data-mc="log">Changelog</button><button class="mc-b" data-mc="logs">Logs</button><button class="mc-b mc-primary" data-mc="watch-start" hidden>Start watcher</button></div>' +
       '<div class="mc-row"><label class="mc-tog"><input type="checkbox" data-mc="auto"><span>Auto-update</span></label><button class="mc-b mc-danger" data-mc="restore">Restore original</button><button class="mc-b mc-danger" data-mc="uninstall">Uninstall</button></div>' +
       '<div class="mc-sec">Crack extras</div>' +
       '<div class="mc-togs">' +
@@ -271,6 +271,42 @@
       sh++;
     }
     agentTick();
+  }
+
+  async function repairRun(ui) {
+    var log = ui.log;
+    var btn = (ui.root ? ui.root.querySelector('[data-mc="repair"]') : null) || document.querySelector('#mc-panel [data-mc="repair"]');
+    if (btn) btn.disabled = true;
+    log("Asking the watcher to repair everything\u2026");
+    try {
+      try { await SET.set_value("crack.repair_requested", 1); } catch (e) { log("Could not save the request: " + e, "mc-bad"); return; }
+      var t0 = Date.now(), shown = 0, res = null, i;
+      for (i = 0; i < 90; i++) {
+        await sleep(1000);
+        var r = null;
+        try { r = JSON.parse(await fsRead("Config\\crack-repair.json")); } catch (e) { r = null; }
+        if (!r || (r.ts && Number(r.ts) * 1000 < t0 - 3000)) continue;
+        if (r.state === "running") {
+          var st = r.steps || [];
+          if (st.length < shown) shown = 0;
+          for (; shown < st.length; shown++) {
+            var s = st[shown] || {};
+            log((s.ok === false ? "\u2717 " : "\u2713 ") + (s.name || "step") + (s.detail ? " \u2014 " + s.detail : ""), s.ok === false ? "mc-bad" : "mc-ok");
+          }
+        } else if (r.state === "done") { res = r; break; }
+      }
+      if (!res) { log("The watcher did not answer. Try again in a minute.", "mc-bad"); return; }
+      var steps = res.steps || [], okN = 0, bad = [];
+      for (i = 0; i < steps.length; i++) {
+        var it = steps[i] || {};
+        if (it.ok === false) bad.push(it); else okN++;
+      }
+      log("Repair done: " + okN + " ok, " + bad.length + " failed", bad.length ? "mc-bad" : "mc-ok");
+      for (i = 0; i < bad.length; i++) log("\u2717 " + (bad[i].name || "step") + (bad[i].detail ? " \u2014 " + bad[i].detail : ""), "mc-bad");
+      if (!bad.length) log("Everything is repaired.", "mc-ok");
+    } finally {
+      if (btn) btn.disabled = false;
+    }
   }
 
   async function refreshInfo(root) {
@@ -683,6 +719,7 @@
       if (el) el.addEventListener(ev, function () { fn(el); });
     };
     on("diag", "click", function () { run(diagnose); });
+    on("repair", "click", function () { run(repairRun); });
     on("upd", "click", function () { run(checkUpdate); });
     on("log", "click", function () { if (out) out.innerHTML = ""; showChangelog(ui); });
     on("logs", "click", function () { if (out) out.innerHTML = ""; showLog(ui); });
@@ -803,7 +840,7 @@
     }
   }
 
-  window.__madiumCrack = { version: VERSION, open: open, close: close, repair: repair, diagnose: diagnose, checkUpdate: checkUpdate, refresh: loadAccounts, hud: hudShow, hudOff: hudRemove, recordClip: recordClip, autoRepair: autoRepair, watchTick: watchTick, showLog: showLog, agentTick: agentTick, agentRun: agentRun, watcherStart: watcherStart };
+  window.__madiumCrack = { version: VERSION, open: open, close: close, repair: repair, repairRun: repairRun, diagnose: diagnose, checkUpdate: checkUpdate, refresh: loadAccounts, hud: hudShow, hudOff: hudRemove, recordClip: recordClip, autoRepair: autoRepair, watchTick: watchTick, showLog: showLog, agentTick: agentTick, agentRun: agentRun, watcherStart: watcherStart };
   if (SET && SET.subscribe) { try { SET.subscribe(function (v) { settings = v || {}; hudSync(); }); } catch (e) {} }
   css();
   loadAccounts();

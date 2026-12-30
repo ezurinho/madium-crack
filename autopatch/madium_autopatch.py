@@ -28,7 +28,7 @@ FAILED = os.path.join(WORK, "autopatch_failed.txt")
 VERSION_FILE = os.path.join(WORK, "crack_version.json")
 POLL_SECONDS = 5
 MAX_BACKUPS = 6
-CRACK_VERSION = "1.21.0"
+CRACK_VERSION = "1.22.0"
 UPDATE_MANIFEST = os.environ.get("MADIUM_UPDATE_URL", "https://github.com/ezurinho/madium-crack/releases/latest/download/version.json")
 UPDATE_EVERY = 3600
 UPDATE_FILES = ("madium_core.py", "madium_autopatch.py", "MadiumAutoPatch.exe", "MadiumPatcher.exe", "Arreglar-Madium.exe")
@@ -36,6 +36,7 @@ SETTINGS_FILE = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Madium", "Conf
 WATCH_FILE = os.path.join(os.path.dirname(SETTINGS_FILE), "crack-watch.json")
 AGENT_FILE = os.path.join(os.path.dirname(SETTINGS_FILE), "crack-agent.json")
 AGENT_OBS_FILE = os.path.join(os.path.dirname(SETTINGS_FILE), "crack-agent-obs.json")
+REPAIR_FILE = os.path.join(os.path.dirname(SETTINGS_FILE), "crack-repair.json")
 AGENT_MEMORY_FILE = os.path.join(WORK, "agent_memory.json")
 AGENT_EVERY = 5
 AGENT_TASK = "MadiumAutoPatch"
@@ -2634,6 +2635,205 @@ def agent_tick(state, force=False):
     return state
 
 
+def _repair_write(data):
+    try:
+        os.makedirs(os.path.dirname(REPAIR_FILE), exist_ok=True)
+        tmp = REPAIR_FILE + ".new"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2)
+        os.replace(tmp, REPAIR_FILE)
+    except Exception:
+        pass
+
+
+def _defender_add_exclusion(folder):
+    """Add one Windows Defender exclusion folder (same call Arreglar-Madium uses)."""
+    try:
+        ps = "Add-MpPreference -ExclusionPath '%s' -ErrorAction SilentlyContinue" % folder.replace("'", "''")
+        subprocess.run(["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", ps],
+                       capture_output=True, creationflags=0x08000000, timeout=60)
+        return True
+    except Exception:
+        return False
+
+
+def _repair_agent_step(state):
+    """Reset manual flags, cooldowns and failure streaks (keep ok/fail counts) and run the agent now."""
+    mem = _agent_mem_load()
+    for c in (mem.get("cases") or {}).values():
+        c["manual"] = False
+        c["skip_until"] = 0
+        c["cooldown_until"] = 0
+        for s in (c.get("fixes") or {}).values():
+            s["streak"] = 0
+            for cs in (s.get("ctx") or {}).values():
+                cs["streak"] = 0
+    mem.pop("pending", None)
+    _agent_mem_save(mem)
+    agent_tick(state, force=True)
+    try:
+        with open(AGENT_FILE, "r", encoding="utf-8") as f:
+            a = json.load(f)
+    except Exception:
+        a = {}
+    if not a:
+        return True, "agent check done (report not available)", True
+    fixed = a.get("fixed") or []
+    cases = a.get("cases") or []
+    warns = [c for c in cases if c.get("state") == "warn"]
+    manuals = [c for c in cases if c.get("state") == "manual"]
+    if manuals:
+        detail = "needs manual: " + "; ".join(((c.get("title") or c.get("id") or "case") + ": " + (c.get("detail") or "")) for c in manuals)
+        return False, detail[:300], False
+    parts = []
+    if fixed:
+        parts.append("fixed " + ", ".join((c.get("id") or "") + " (" + (c.get("fix") or "") + ")" for c in fixed))
+    if warns:
+        parts.append("%d warning(s): %s" % (len(warns), "; ".join((c.get("title") or c.get("id") or "case") for c in warns)))
+    detail = "; ".join(parts) if parts else "all good"
+    return True, detail[:300], bool(warns)
+
+
+def repair_all(exe_path, state):
+    """Do the Arreglar-Madium work from the Crack panel: patch Madium, clean old files, fix Roblox,
+    the shortcut, stats, the agent memory and Defender exclusions. Writes Config/crack-repair.json."""
+    t0 = time.time()
+    steps = []
+
+    def add(name, ok, detail, warn=False):
+        s = {"name": name, "ok": bool(ok), "detail": str(detail)[:300]}
+        if warn:
+            s["warn"] = True
+        steps.append(s)
+        _repair_write({"ts": t0, "state": "running", "steps": steps, "ok": False})
+        return s
+
+    def run(name, fn):
+        try:
+            ok, detail, warn = fn()
+        except Exception as e:
+            ok, detail, warn = False, str(e)[:200], False
+        return add(name, ok, detail, warn)
+
+    _repair_write({"ts": t0, "state": "running", "steps": [], "ok": False})
+
+    def do_process():
+        state["sig"] = None
+        state["sha256"] = None
+        process_once(exe_path, state)
+        _AGENT_CACHE["exe_key"] = None
+        ex = _agent_exe(exe_path)
+        if not ex.get("exists"):
+            return False, "Madium.exe is missing", False
+        if ex.get("patched") and ex.get("lifetime") and ex.get("brand") and ex.get("version_text") and ex.get("crack_ui"):
+            return True, "Madium.exe is patched (build %s)" % (ex.get("build") or "?"), False
+        return False, "Madium.exe is not fully patched", False
+
+    def do_cleanup():
+        d = os.path.dirname(exe_path)
+        before = [n for n in os.listdir(d) if n.startswith("Madium.exe.old")] if os.path.isdir(d) else []
+        cleanup_old(exe_path)
+        left = [n for n in os.listdir(d) if n.startswith("Madium.exe.old")] if os.path.isdir(d) else []
+        if left:
+            return False, "could not remove: " + ", ".join(left), False
+        return True, ("removed %d old file(s)" % len(before)) if before else "no old Madium.exe files", False
+
+    def do_roblox():
+        state["roblox_check"] = 0
+        roblox_watch(state)
+        if state.get("app_blocked") or state.get("app_pending"):
+            v = state.get("app_blocked") or state.get("app_pending")
+            return True, "Madium %s update is pending; Roblox stays on the supported build" % v, True
+        sup = state.get("roblox_sup") or ""
+        mver = state.get("roblox_mver") or ""
+        files = state.get("roblox_files") or {}
+        if state.get("roblox_missing") or not sup:
+            return False, "Roblox build %s is missing" % (sup or "supported"), False
+        if not mver or "Madium.dll" not in files:
+            return False, "Roblox file info is not available", False
+        sup_folder = state.get("roblox_sup_folder") or ""
+        match = []
+        for folder in _roblox_folders():
+            fv = _file_version(os.path.join(folder, "RobloxPlayerBeta.exe"))
+            if fv == sup or (sup_folder and os.path.basename(folder).lower() == sup_folder.lower()):
+                match.append(folder)
+        good = [f for f in match if _roblox_patched(f, mver, files)]
+        if good:
+            return True, "Roblox %s is patched in %d folder(s)" % (sup, len(good)), False
+        if match:
+            return False, "the Madium files are not patched in the Roblox folder", False
+        return False, "Roblox build %s is not installed" % sup, False
+
+    def do_handler():
+        _handler_guard(state)
+        target = state.get("roblox_handler")
+        if not target or not os.path.isdir(target):
+            return True, "no Roblox shortcut target to check", True
+        if _settings().get("crack.block_updates") is False:
+            return True, "Block Roblox updates is off; shortcut left alone", True
+        cur = _get_handler()
+        if os.path.normcase(target) in os.path.normcase(cur or ""):
+            return True, "roblox-player shortcut points to " + os.path.basename(target), False
+        return False, "the roblox-player shortcut still points to another folder", False
+
+    def do_stats():
+        stats_watch()
+        if os.path.isfile(_stats_path()):
+            return True, "Roblox stats are ready", False
+        return True, "no Roblox log yet; stats show after the next game", True
+
+    def do_agent():
+        return _repair_agent_step(state)
+
+    def do_defender():
+        if _agent_defender_off():
+            return True, "Defender real-time protection is off; no exclusion needed", True
+        dpaths = _agent_defender(force=True)
+        if dpaths is None:
+            return True, "Defender exclusions are not readable; skipped", True
+        madium_dir = os.path.dirname(os.path.dirname(SETTINGS_FILE))
+        if not madium_dir or not os.path.dirname(madium_dir):
+            madium_dir = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Madium")
+        target = os.path.normcase(madium_dir).rstrip("\\")
+        low = [os.path.normcase(x).rstrip("\\") for x in dpaths]
+        covered = any(target == l or target.startswith(l + "\\") or l.startswith(target + "\\") for l in low)
+        if covered:
+            return True, "Defender already excludes " + madium_dir, False
+        _defender_add_exclusion(madium_dir)
+        dpaths2 = _agent_defender(force=True)
+        low2 = [os.path.normcase(x).rstrip("\\") for x in (dpaths2 or [])]
+        if any(target == l or target.startswith(l + "\\") or l.startswith(target + "\\") for l in low2):
+            return True, "added Defender exclusion for " + madium_dir, False
+        return False, "could not add the Defender exclusion for " + madium_dir + " (run as admin)", False
+
+    run("process_once", do_process)
+    run("cleanup_old", do_cleanup)
+    run("roblox_watch", do_roblox)
+    run("handler_guard", do_handler)
+    run("stats_watch", do_stats)
+    run("agent", do_agent)
+    run("defender", do_defender)
+
+    nok = sum(1 for s in steps if s["ok"])
+    nfail = len(steps) - nok
+    ok = nfail == 0
+    summary = "%d ok, %d failed" % (nok, nfail)
+    if nfail:
+        summary += " (" + ", ".join(s["name"] for s in steps if not s["ok"]) + ")"
+    _repair_write({"ts": t0, "state": "done", "ok": ok, "steps": steps, "summary": summary, "finished": time.time()})
+    log("REPAIR done: " + summary)
+    return state
+
+
+def repair_request(exe_path, state):
+    """Handle the Crack panel Repair button flag. Returns (state, ran)."""
+    if not _settings().get("crack.repair_requested"):
+        return state, False
+    _update_settings(**{"crack.repair_requested": 0})
+    log("repair requested from the Crack panel")
+    return repair_all(exe_path, state), True
+
+
 def main():
     exe_path = EXE
     once = False
@@ -2683,6 +2883,7 @@ def main():
             if agent_req:
                 _update_settings(**{"crack.agent_run_requested": 0})
                 state["agent_check"] = 0
+            state, _ = repair_request(exe_path, state)
             state = process_once(exe_path, state)
             cleanup_old(exe_path)
             if requested or _settings().get("crack.auto_update") is not False:
