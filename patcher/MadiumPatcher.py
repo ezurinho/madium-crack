@@ -18,6 +18,29 @@ APP_TITLE = "Madium Patcher"
 NO_WINDOW = 0x08000000
 AUTOPATCH_TASK = "MadiumAutoPatch"
 DEFAULT_BACKUP_DIR = os.path.join(os.path.dirname(os.path.abspath(sys.argv[0])), "backups")
+MANIFEST_URL = "https://github.com/ezurinho/madium-crack/releases/latest/download/version.json"
+
+
+def _ver_tuple(v):
+    try:
+        return tuple(int(x) for x in str(v).split("."))
+    except Exception:
+        return (0,)
+
+
+def installed_crack_version(base):
+    try:
+        with open(os.path.join(base, "AutoPatch", "crack_version.json"), "r", encoding="utf-8") as f:
+            return str(json.load(f).get("version") or "")
+    except Exception:
+        return ""
+
+
+def newer_installed(base):
+    iv = installed_crack_version(base)
+    if iv and _ver_tuple(iv) > _ver_tuple(mc.CRACK_VERSION):
+        return iv
+    return ""
 
 
 def find_madium(explicit=None):
@@ -182,6 +205,36 @@ def autopatch_status(exe_path=None):
     return res
 
 
+def _download_resource(name, dest, log=print):
+    """Fetch a missing AutoPatch file from the latest release manifest and check its sha256."""
+    try:
+        import ssl
+        import urllib.request
+        ctx = ssl.create_default_context()
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+        req = urllib.request.Request(MANIFEST_URL, headers={"User-Agent": "MadiumPatcher"})
+        with urllib.request.urlopen(req, timeout=20, context=ctx) as r:
+            man = json.loads(r.read().decode("utf-8"))
+        info = (man.get("files") or {}).get(name)
+        if not info or not info.get("url") or not info.get("sha256"):
+            return False
+        req2 = urllib.request.Request(info["url"], headers={"User-Agent": "MadiumPatcher"})
+        with urllib.request.urlopen(req2, timeout=120, context=ctx) as r:
+            data = r.read()
+        if mc.sha256(data) != info["sha256"]:
+            log("Auto-update warning: sha mismatch for %s" % name)
+            return False
+        tmp = dest + ".new"
+        with open(tmp, "wb") as f:
+            f.write(data)
+        os.replace(tmp, dest)
+        return True
+    except Exception as e:
+        log("Auto-update warning: download %s failed: %s" % (name, e))
+        return False
+
+
 def setup_autopatch(exe_path, log=print):
     """Install the hidden MadiumAutoPatch task + watcher for this Madium.exe."""
     exe_path = os.path.abspath(exe_path)
@@ -189,14 +242,22 @@ def setup_autopatch(exe_path, log=print):
     ap_dir = os.path.join(base, "AutoPatch")
     os.makedirs(ap_dir, exist_ok=True)
     copied = []
-    for name in ("madium_autopatch.py", "madium_core.py", "MadiumAutoPatch.exe"):
-        src = _find_resource(name)
-        if src and os.path.abspath(src) != os.path.abspath(os.path.join(ap_dir, name)):
-            try:
-                shutil.copyfile(src, os.path.join(ap_dir, name))
-                copied.append(name)
-            except Exception as e:
-                log("Auto-update warning: copy %s failed: %s" % (name, e))
+    newer = newer_installed(base)
+    if newer:
+        log("Auto-update: installed crack v%s is newer than this Patcher (v%s); keeping the installed files" % (newer, mc.CRACK_VERSION))
+    else:
+        for name in ("madium_autopatch.py", "madium_core.py", "MadiumAutoPatch.exe"):
+            dst = os.path.join(ap_dir, name)
+            src = _find_resource(name)
+            if src and os.path.abspath(src) != os.path.abspath(dst):
+                try:
+                    shutil.copyfile(src, dst)
+                    copied.append(name)
+                except Exception as e:
+                    log("Auto-update warning: copy %s failed: %s" % (name, e))
+            elif not src and not os.path.isfile(dst):
+                if _download_resource(name, dst, log):
+                    copied.append(name)
     frozen = os.path.join(ap_dir, "MadiumAutoPatch.exe")
     user = "%s\\%s" % (os.environ.get("USERDOMAIN", ""), os.environ.get("USERNAME", ""))
     xml_path = os.path.join(ap_dir, "madium-autopatch-task.xml")
@@ -277,7 +338,7 @@ def restore_backup(exe_path, backup_path=None, backup_dir=None, log=print):
         log("Restore: cannot read %s: %s" % (src, e))
         return {"ok": False, "error": str(e)}
     v = mc.verify(data)
-    if v["license_patched"] or v["lifetime_text"] or v["brand_text"] or v["version_text"]:
+    if not v.get("pe_valid") or v["license_patched"] or v["lifetime_text"] or v["brand_text"] or v["version_text"]:
         log("Restore: %s is not an original Madium.exe" % src)
         return {"ok": False, "error": "backup is not original"}
     try:

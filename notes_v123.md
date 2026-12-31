@@ -17,4 +17,4 @@ Files:
 - madium_core.py, madium_autopatch.py (sources)
 - Arreglar-Madium.exe (fallback one click fix)
 
-Status: code complete, BUILD PENDING (RocketLeague.exe was running; see V123_STATUS.md).
+Status: built, tested and shipped; see V123_STATUS.md.

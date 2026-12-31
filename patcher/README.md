@@ -35,7 +35,7 @@ MadiumPatcherCLI.exe --cli [--exe PATH] [--no-lifetime] [--json]
 - Original 4.1.2 exe sha256 `38371c78216e75663becd53fbd2abaf7f61513dd0a163cee71cb4263ac1fa0c0` -> patched `83dfc5c617aa2c74206a409f39a10689c368a4a51d3eadda92d840aeb97281c0` (asset 148,794 of the 152,751 byte slot).
 - Original 4.1.1 exe sha256 `580eb0504001e9f3a4b918c76793653c30077ef52376ffec637289e59e70e538` -> patched `374033525db5e3de1ec44f6fd5932b5cdc2858913d4df10cce0c8a74bc5e74a2` (asset 147,511 of the 151,398 byte slot).
 - Original 4.1.0 exe sha256 `c2d79e2ad73267bb833e8b4ae93bfc45f397208a0d6c6099b1b3153af469f003` -> patched `8bcad212fded404fc37d5df3912afd902bbdd8aca5cef5f46c5abe23baec35d0` (asset 133,693 of the 135,367 byte slot).
-- Tested: fresh 4.1.1 and 4.1.0 originals -> patched (license + Lifetime + brand + version + crack UI); already patched -> "Already patched. Nothing to do."; v1.4.0 / v1.9.0 -> v1.14.0 rebuilds from the original backup; the Madium version text and the JS fallback version are normalized, so an old patched exe still rebuilds after a Madium version bump.
+- Tested: fresh 4.1.2 / 4.1.1 / 4.1.0 originals -> patched (license + Lifetime + brand + version + crack UI); already patched -> "Already patched. Nothing to do."; old patched exes rebuild from the original backup to the current version; the Madium version text and the JS fallback version are normalized, so an old patched exe still rebuilds after a Madium version bump.
 
 ## Notes
 - The autopatch (`..\madium_autopatch.py`, task `MadiumAutoPatch`) keeps the license patch alive after Madium updates and also re-applies the Lifetime + brand text when the frontend asset is found. If an update changes the asset name, run the Patcher again.

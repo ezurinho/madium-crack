@@ -1,5 +1,7 @@
 # Madium Setup (cracked)
 
+> **Legacy installer (v1.0 – v1.13).** The current release uses `official/MadiumOfficialSetup.py` (`Installer-1.1.2-crack.exe`) instead. This folder is kept for reference only.
+
 Installs Madium 4.1.0 with the lifetime-patched exe already inside, so after install and open the account shows **Lifetime** and the header says **made by Ezur746** (no sign-in, no key needed). It also leaves auto-update working: the installer registers the `MadiumAutoPatch` task (every 2 min + at logon) and starts the hidden autopatch watcher, so if Madium updates itself the exe gets re-patched (license + Lifetime + brand) within 2 minutes.
 
 ## Files

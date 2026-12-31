@@ -11,9 +11,53 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from jsmin import minify_js
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CORE = os.path.join(HERE, "patcher", "madium_core.py")
-JS = os.path.join(HERE, "crack_ui.js")
+ROOT = HERE if os.path.isdir(os.path.join(HERE, "patcher")) else os.path.dirname(HERE)
+PATCHER = os.path.join(ROOT, "patcher")
+CORE = os.path.join(PATCHER, "madium_core.py")
+JS = os.path.join(ROOT, "crack_ui.js")
+if not os.path.isfile(JS):
+    JS = os.path.join(PATCHER, "crack_ui.js")
 MARKER = "/*__MADIUM_CRACK_UI__*/"
+SLOTS = {"4.1.2": 152751, "4.1.1": 151398, "4.1.0": 135367}
+BACKUPS = {
+    "4.1.2": os.path.join(ROOT, "backups", "Madium-4.1.2.exe.orig"),
+    "4.1.1": os.path.join(ROOT, "backups", "Madium-4.1.1.exe.orig"),
+    "4.1.0": os.path.join(ROOT, "backups", "Madium-c2d79e2ad732.exe.orig"),
+}
+
+
+def check_slots(js_bytes):
+    """Check the embedded UI fits the compressed frontend asset slot of every supported build."""
+    ok = True
+    try:
+        import importlib
+        sys.path.insert(0, PATCHER)
+        import madium_core as mc
+        importlib.reload(mc)
+        for tag, p in BACKUPS.items():
+            if not os.path.isfile(p):
+                print("slot %s: backup not found, skipped" % tag)
+                continue
+            out, notes = mc.build_full(open(p, "rb").read())
+            if out is None:
+                print("slot %s: build failed: %s" % (tag, notes))
+                ok = False
+                continue
+            a, err = mc._read_asset(out)
+            if a is None:
+                print("slot %s: asset read failed: %s" % (tag, err))
+                ok = False
+                continue
+            fit = a[2] <= SLOTS[tag]
+            print("slot %s: %d / %d bytes (%s)%s" % (tag, a[2], SLOTS[tag], "OK" if fit else "TOO BIG", "" if fit else " -> trim CSS/JS"))
+            if not fit:
+                ok = False
+    except Exception as e:
+        print("slot check skipped:", e)
+        if js_bytes > SLOTS["4.1.2"]:
+            print("slot check: embedded JS %d > %d bytes" % (js_bytes, SLOTS["4.1.2"]))
+            ok = False
+    return ok
 
 
 def esbuild_js(js):
@@ -58,7 +102,10 @@ def main():
     assert m, "CRACK_UI_JS block not found"
     src = src[:m.start()] + "CRACK_UI_JS = r'''" + js + "'''\n" + src[m.end():]
     open(CORE, "w", encoding="utf-8").write(src)
-    print("embedded", len(js.encode("utf-8")), "bytes (" + kind + ")")
+    n = len(js.encode("utf-8"))
+    print("embedded", n, "bytes (" + kind + ")")
+    if not check_slots(n):
+        sys.exit(1)
 
 
 if __name__ == "__main__":

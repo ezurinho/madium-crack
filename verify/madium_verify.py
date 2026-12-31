@@ -3,8 +3,9 @@
 
 Waits for a new Madium.exe process (not the pre-patch pid 5540), reads the
 WebView2 DOM text through UI Automation, checks the account shows
-"Account active" / "Active" (lifetime, no "N days left"), checks the MCP
-bridge responds, and appends the result to the HOME-139 report.
+"Lifetime" (patched) or "Account active" / "Active" (lifetime, no
+"N days left"), checks the MCP bridge responds, and appends the result to
+the HOME-139 report.
 """
 
 import ctypes
@@ -27,10 +28,11 @@ REPORT = r"C:\Users\Administrator\.capy\artifacts\captain-pepe\reports\HOME-139.
 UIA = os.path.join(WORK, "uia_probe.ps1")
 MCP_CALL = os.path.join(WORK, "mcp_call.py")
 EXE = r"C:\Users\Administrator\AppData\Local\Madium\Bin\Madium.exe"
-PATCHED_SHA = "39bf94a8a6bc9be01016eb3b9ddf2ea4477880c4d8765b7257d1caf53bf1f110"
+PATCHED_SHA = "83dfc5c617aa2c74206a409f39a10689c368a4a51d3eadda92d840aeb97281c0"
 OLD_PID = 5540
 POLL_SECONDS = 5
 NO_WINDOW = 0x08000000
+ACCOUNT_ROW = re.compile(r"Account\s*\|\s*[A-Za-z]")
 
 
 def log(msg):
@@ -127,14 +129,14 @@ def verify(pid):
     deadline = time.time() + 60
     while time.time() < deadline:
         text, err = uia_text(pid)
-        if "Account" in text:
+        if ACCOUNT_ROW.search(text) or "Account active" in text:
             break
         time.sleep(3)
-    if "Account" not in text:
+    if not (ACCOUNT_ROW.search(text) or "Account active" in text):
         log("pid=%d: no account text yet (err=%s)" % (pid, err))
         return None
     flat = re.sub(r"\s+", " ", text)
-    has_active_label = ("Account active" in flat) or bool(re.search(r"Account\s*\|\s*Active\b", flat))
+    has_active_label = ("Account active" in flat) or bool(re.search(r"Account\s*\|\s*(?:Active|Lifetime)\b", flat))
     has_time_left = bool(re.search(r"\d+\s*(day|days|hour|hours|minute|minutes)\s*left", flat))
     signed_out = "Signed out" in flat
     lifetime = has_active_label and not has_time_left and not signed_out
