@@ -84,6 +84,76 @@ CRACK_UI_JS = r'''/*__MADIUM_CRACK_UI__*/(function(){if(window.__madiumCrack)ret
 `).forEach(function(a){a=a.trim(),a&&e.log(a.replace(/^-\s*/,""),a.indexOf("Madium Crack")===0?"mc-ok":"")})}function Dt(e){try{b&&b.set_value&&b.set_value("crack.auto_update",!!e)}catch{}}async function Et(e){e.log("Asking AutoPatch to restore the original Madium.exe…");try{await b.set_value("crack.restore_requested",Date.now())}catch(t){e.log("Could not save the request: "+t,"mc-bad");return}setTimeout(function(){try{b.set_value("crack.restore_requested",0)}catch{}},2e4),e.log("Done. Madium.exe will be restored in a few seconds. Restart Madium after that.","mc-ok")}async function It(e){var t=null;try{t=await v("inspect_install_health",{path:null})}catch{}var r=t&&t.install?t.install.path:null;if(r)try{await v("unpatch_roblox_install",{path:r}),e.log("Roblox files restored.","mc-ok")}catch(a){e.log("Roblox restore failed: "+a,"mc-bad")}try{await b.set_value("crack.uninstall_requested",Date.now())}catch(a){e.log("Could not save the request: "+a,"mc-bad");return}setTimeout(function(){try{b.set_value("crack.uninstall_requested",0)}catch{}},2e4),e.log("Madium.exe will be restored and the auto-patch task removed in a few seconds.","mc-ok")}function Tt(e){return e=Number(e)||0,e>=1024?(e/1024).toFixed(1)+" GB":Math.round(e)+" MB"}function $(e){if(e=Math.max(0,Math.round(e)),e<60)return e+"s";var t=Math.floor(e/60);return t<60?t+"m":Math.floor(t/60)+"h "+t%60+"m"}function ft(){return x["crack.stats_overlay"]===!0}function Vt(){try{return JSON.parse(localStorage.getItem("madium.crack.hud")||"null")}catch{return null}}function Ot(e,t){try{localStorage.setItem("madium.crack.hud",JSON.stringify({x:e,y:t}))}catch{}}function qt(){if(!(!y||!y.el)){var e=y.el.querySelector('[data-hud="body"]');if(e){var t=y.data||[],r,a=0,n="";for(r=0;r<t.length;r++)t[r]&&t[r].attached&&a++;n+='<div class="mc-hud-row"><span>Clients</span><b>'+a+" / "+t.length+"</b></div>";var o=y.stats;if(o&&o.at&&Date.now()/1e3-(o.tel_ts||o.at)<180){var c=o.fps!=null?Math.round(o.fps):"—",l=o.ping!=null?Math.round(o.ping)+" ms":"—";o.fps_min!=null&&(c+=" · min "+Math.round(o.fps_min)),o.ping_max!=null&&(l+=" · max "+Math.round(o.ping_max)),n+='<div class="mc-hud-row"><span>FPS</span><b>'+c+'</b></div><div class="mc-hud-row"><span>Ping</span><b>'+l+"</b></div>",o.gpu!=null&&(n+='<div class="mc-hud-row"><span>GPU</span><b>'+Math.round(o.gpu*10)/10+" ms</b></div>")}for(r=0;r<t.length;r++){var s=t[r]||{},d=Number(s.start_time)||0,i=d>1e12?d:d>1e9?d*1e3:0,u=i&&i<Date.now()?$((Date.now()-i)/1e3):"";n+='<div class="mc-hud-cli"><span class="mc-hud-dot '+(s.attached?"on":"off")+'"></span><span class="mc-hud-pid">PID '+O(s.pid)+'</span><span class="mc-hud-val">'+Tt(s.memory_mb||0)+(s.cpu_percent!=null?" · "+Number(s.cpu_percent).toFixed(1)+"%":"")+"</span></div>",(s.in_game||u)&&(n+='<div class="mc-hud-sub">'+(s.in_game?"In game":"Home")+(u?" · "+u:"")+"</div>")}t.length||(n+='<div class="mc-hud-empty">No Roblox client running</div>'),e.innerHTML=n}}}async function vt(){if(!ft()){q();return}var e=[],t=null;try{e=await v("get_roblox_instances")||[]}catch{}try{t=JSON.parse(await w("Config/crack-stats.json"))}catch{}y.data=e,y.stats=t,qt()}function jt(e){var t=e.querySelector('[data-hud="drag"]');t&&t.addEventListener("mousedown",function(r){if(!(r.target&&r.target.getAttribute&&r.target.getAttribute("data-hud")==="close")){r.preventDefault();var a=e.getBoundingClientRect(),n=r.clientX-a.left,o=r.clientY-a.top,c=function(s){var d=Math.max(0,Math.min(window.innerWidth-60,s.clientX-n)),i=Math.max(0,Math.min(window.innerHeight-30,s.clientY-o));e.style.left=d+"px",e.style.top=i+"px",e.style.right="auto",e.style.bottom="auto"},l=function(){document.removeEventListener("mousemove",c),document.removeEventListener("mouseup",l);var s=e.getBoundingClientRect();Ot(Math.round(s.left),Math.round(s.top))};document.addEventListener("mousemove",c),document.addEventListener("mouseup",l)}})}function K(){if(y&&!(y.el&&document.body.contains(y.el))){P();var e=document.createElement("div");e.id="mc-hud",e.innerHTML='<div class="mc-hud-head" data-hud="drag"><span>Stats v'+O(_)+'</span><span class="mc-hud-x" data-hud="close">✕</span></div><div class="mc-hud-body" data-hud="body"></div>',document.body.appendChild(e),y.el=e;var t=Vt();t&&typeof t.x=="number"&&(e.style.left=t.x+"px",e.style.top=t.y+"px",e.style.right="auto",e.style.bottom="auto");var r=e.querySelector('[data-hud="close"]');r&&r.addEventListener("click",function(){try{b.set_value("crack.stats_overlay",!1)}catch{}q()}),jt(e),y.timer||(y.timer=setInterval(vt,2e3)),vt()}}function q(){y&&(y.timer&&(clearInterval(y.timer),y.timer=0),y.el&&(y.el.remove(),y.el=null))}function ht(){ft()?K():q()}var gt=function(e,t){return window.__TAURI_INTERNALS__.invoke("plugin:fs|write_text_file",t,{headers:{path:encodeURIComponent(e),options:JSON.stringify({baseDir:15})}})},w=async function(e){var t=await v("plugin:fs|read_text_file",{path:e,options:{baseDir:15}}),r=t instanceof ArrayBuffer?new Uint8Array(t):Uint8Array.from(t);return new TextDecoder("utf-8").decode(r)};async function bt(e,t){try{var r=await v("plugin:path|resolve_directory",{directory:15}),a=String(r).replace(/[\\/]+$/,"")+"\\"+t;await v("plugin:opener|open_path",{path:a}),e.log("Opened "+a,"mc-ok")}catch(n){e.log("Could not open "+t+": "+n,"mc-bad")}}async function Ut(e){await bt(e,"Config\\clips")}async function Pt(e){await bt(e,"AutoPatch")}async function yt(e){var t=null;try{t=await w("AutoPatch\\autopatch.log")}catch{}var r=String(t||"").split(/\r?\n/).filter(function(n){return n.trim()});r.length?r.slice(-12).forEach(function(n){e.log(n.length>220?n.slice(0,220)+"…":n)}):e.log("No auto-patch log yet.","mc-bad");var a=document.createElement("button");a.className="mc-b",a.textContent="Open folder",a.onclick=function(){Pt(e)},e.out.appendChild(a)}async function xt(e){if(!navigator.mediaDevices||!navigator.mediaDevices.getDisplayMedia||typeof MediaRecorder>"u"){e.log("Screen recording is not available in this window.","mc-bad");return}var t=Number(x["crack.clip_seconds"])||15;e.log("Pick the screen to record. Recording "+t+"s…");var r;try{r=await navigator.mediaDevices.getDisplayMedia({video:!0,audio:!1})}catch{e.log("Screen picker closed.","mc-bad");return}var a=new MediaRecorder(r),n=e.root.querySelector('[data-mc="clip"]'),o=[];a.ondataavailable=function(u){u.data&&u.data.size&&o.push(u.data)};var c=new Promise(function(u){a.onstop=u});j=a,n&&(n.textContent="Stop"),a.start(),await Promise.race([M(t*1e3),c]);try{a.stop()}catch{}await c,j=null,n&&(n.textContent="Record clip");try{r.getTracks().forEach(function(u){u.stop()})}catch{}var l=new Blob(o,{type:a.mimeType||"video/webm"}),s=new Uint8Array(await l.arrayBuffer());if(!s.length){e.log("The clip was empty. Try again.","mc-bad");return}var d=new Date,i="Config/clips/clip-"+d.getFullYear()+("0"+(d.getMonth()+1)).slice(-2)+("0"+d.getDate()).slice(-2)+"-"+("0"+d.getHours()).slice(-2)+("0"+d.getMinutes()).slice(-2)+("0"+d.getSeconds()).slice(-2)+".webm";await gt(i,s),e.log("Clip saved: "+i+" ("+Math.round(s.length/1024)+" KB).","mc-ok"),C&&C.success("Clip saved",{message:i})}function kt(e){var t=function(i){return e.querySelector('[data-mc="'+i+'"]')},r=t("out"),a={root:e,out:r,log:function(i,u){if(r){var m=document.createElement("div");m.className="mc-line "+(u||"");var f=u==="mc-ok"?"✓":u==="mc-bad"?"✗":"•";m.innerHTML="<span>"+f+"</span><span>"+O(i)+"</span>",r.appendChild(m),r.scrollTop=r.scrollHeight;var h=e.querySelector(".mc-body");h&&(h.scrollTop=h.scrollHeight)}}},n=async function(i){if(!p.busy){p.busy=!0;var u=e.querySelectorAll("button.mc-b"),m;for(m=0;m<u.length;m++)u[m].getAttribute("data-mc")!=="clip"&&(u[m].disabled=!0);r&&(r.innerHTML="");try{await i(a)}catch(f){a.log(String(f&&f.message?f.message:f),"mc-bad")}for(p.busy=!1,m=0;m<u.length;m++)u[m].disabled=!1;ct(e)}};H=n;var o=function(i,u){i.addEventListener("click",function(){if(i.getAttribute("data-armed")==="1"){i.removeAttribute("data-armed"),i.textContent=i.getAttribute("data-label")||i.textContent,n(u);return}i.setAttribute("data-armed","1"),i.setAttribute("data-label",i.textContent),i.textContent="Click again to confirm",setTimeout(function(){i.getAttribute("data-armed")==="1"&&(i.removeAttribute("data-armed"),i.textContent=i.getAttribute("data-label")||i.textContent)},4e3)})},c=function(i,u,m){var f=t(i);f&&f.addEventListener(u,function(){m(f)})};c("diag","click",function(){n(dt)}),c("repair","click",function(){n(ot)}),c("upd","click",function(){n(mt)}),c("log","click",function(){r&&(r.innerHTML=""),Nt(a)}),c("logs","click",function(){r&&(r.innerHTML=""),yt(a)}),c("agent","click",function(){n(nt)}),c("watch-start","click",function(){n(rt)});var l=t("restore");l&&o(l,Et);var s=t("uninstall");s&&o(s,It),c("auto","change",function(i){Dt(i.checked)}),c("pause","click",function(){lt(a)}),c("copydiag","click",function(){st(a)});var d=function(i,u,m){c(i,"change",function(f){try{b.set_value(u,f.checked)}catch{}m&&m(f.checked)})};d("t-stats","crack.stats_overlay",function(i){i?K():q()}),d("t-block","crack.block_updates"),d("t-autorepair","crack.auto_repair"),d("t-autorestart","crack.auto_restart"),c("clip","click",function(){if(j){try{j.stop()}catch{}return}n(xt)}),c("clips","click",function(){n(Ut)}),c("clipsec","change",function(i){try{b.set_value("crack.clip_seconds",Number(i.value)||15)}catch{}}),ct(e)}function Q(){if(!document.getElementById("mc-ov")){P();var e=document.createElement("div");e.id="mc-ov";var t=document.createElement("div");t.id="mc-panel",t.innerHTML=at(),e.appendChild(t),document.body.appendChild(e),e.addEventListener("click",function(a){a.target===e&&Z()});var r=t.querySelector('[data-mc="close"]');r&&(r.onclick=Z),kt(t)}}function Z(){var e=document.getElementById("mc-ov");e&&e.remove()}document.addEventListener("click",function(e){var t=e.target;t&&t.closest&&t.closest("#madium-crack-btn")&&(e.preventDefault(),e.stopPropagation(),Q())},!0);function tt(){var e=document.getElementById("madium-crack-btn"),t=document.getElementById("mc-fab");if(e){t&&t.remove();var r="Crack"+(p.newer?" •":"");e.textContent!==r&&(e.textContent=r),e.title=p.newer?"Madium Crack · v"+p.newer+" is out":"Madium Crack";return}t||(P(),t=document.createElement("button"),t.id="mc-fab",t.onclick=Q,document.body.appendChild(t));var a="Crack"+(p.newer?" •":"");t.textContent!==a&&(t.textContent=a),t.title=p.newer?"Madium Crack · v"+p.newer+" is out":"Madium Crack"}B&&!B.some(function(e){return e.id==="crack"})&&B.push({id:"crack",label:"Crack",icon:"sparkles",settings:[]});function wt(){var e=document.querySelector(".settings-scroll"),t=document.querySelector("nav button[data-glide-active]"),r=!!(e&&t&&t.textContent.trim()==="Crack"),a=document.getElementById("mc-settings");if(!r){a&&a.remove();return}var n=e.firstElementChild;if(n&&!(a&&a.parentElement===n)){a&&a.remove();var o=document.createElement("div");o.id="mc-settings",o.innerHTML=at();var c=o.querySelector('[data-mc="close"]');c&&(c.style.display="none"),n.appendChild(o),kt(o)}}async function _t(){var e=x["crack.roblox_missing"];if(!(!e||!e.supported||x["crack.auto_repair"]===!1||p.busy)&&!(Date.now()-(Number(x["crack.auto_repair_last"])||0)<18e5)){p.busy=!0;try{await b.set_value("crack.auto_repair_last",Date.now())}catch{}C&&C.warning("Roblox build missing",{message:"Auto-repair is fixing it…"});try{await ut({log:function(){}})}catch(t){C&&C.error("Auto-repair failed",{message:String(t)})}p.busy=!1}}async function Lt(){await M(5e3);var e=await Y();e&&e.version&&I(e.version,_)>0&&(p.newer=e.version,tt(),C&&C.info("Crack v"+e.version+" is out",{message:"You have v"+_+". Open the Crack panel to update."}))}if(window.__madiumCrack={version:_,open:Q,close:Z,repair:ut,repairRun:ot,diagnose:dt,checkUpdate:mt,refresh:z,hud:K,hudOff:q,recordClip:xt,autoRepair:_t,watchTick:T,showLog:yt,agentTick:L,agentRun:nt,watcherStart:rt,copyDiag:st,pauseBlock:lt,applySettings:X},b&&b.subscribe)try{b.subscribe(function(e){x=e||{},ht(),W()})}catch{}P(),z(),ht(),Lt(),tt(),wt(),T(),setInterval(tt,2e3),setInterval(wt,400),setInterval(z,2e4),setInterval(_t,15e3),setInterval(T,4e3)})();'''
 
 
+_PROC_CACHE = {"ts": 0.0, "procs": None}
+PROC_SNAPSHOT_TTL = 1.0
+
+
+def _snapshot_procs(max_age=None):
+    """Cached Toolhelp snapshot {pid: (lower_name, ppid)}. Never spawns a process."""
+    import ctypes
+    import ctypes.wintypes as wt
+    if max_age is None:
+        max_age = PROC_SNAPSHOT_TTL
+    now = time.time()
+    cached = _PROC_CACHE.get("procs")
+    if cached is not None and now - float(_PROC_CACHE.get("ts") or 0) < max_age:
+        return cached
+    try:
+        class PROCESSENTRY32W(ctypes.Structure):
+            _fields_ = [
+                ("dwSize", wt.DWORD), ("cntUsage", wt.DWORD), ("th32ProcessID", wt.DWORD),
+                ("th32DefaultHeapID", ctypes.c_size_t), ("th32ModuleID", wt.DWORD), ("cntThreads", wt.DWORD),
+                ("th32ParentProcessID", wt.DWORD), ("pcPriClassBase", ctypes.c_long), ("dwFlags", wt.DWORD),
+                ("szExeFile", wt.WCHAR * 260),
+            ]
+        k32 = ctypes.windll.kernel32
+        k32.CreateToolhelp32Snapshot.restype = wt.HANDLE
+        k32.CreateToolhelp32Snapshot.argtypes = [wt.DWORD, wt.DWORD]
+        k32.Process32FirstW.restype = wt.BOOL
+        k32.Process32FirstW.argtypes = [wt.HANDLE, ctypes.c_void_p]
+        k32.Process32NextW.restype = wt.BOOL
+        k32.Process32NextW.argtypes = [wt.HANDLE, ctypes.c_void_p]
+        k32.CloseHandle.restype = wt.BOOL
+        k32.CloseHandle.argtypes = [wt.HANDLE]
+        snap = k32.CreateToolhelp32Snapshot(0x2, 0)
+        if not snap or int(snap) == ctypes.c_void_p(-1).value:
+            return None
+        out = {}
+        try:
+            entry = PROCESSENTRY32W()
+            entry.dwSize = ctypes.sizeof(PROCESSENTRY32W)
+            if not k32.Process32FirstW(snap, ctypes.byref(entry)):
+                return None
+            while True:
+                out[int(entry.th32ProcessID)] = (entry.szExeFile.lower(), int(entry.th32ParentProcessID))
+                if not k32.Process32NextW(snap, ctypes.byref(entry)):
+                    break
+        finally:
+            k32.CloseHandle(snap)
+        _PROC_CACHE["ts"] = now
+        _PROC_CACHE["procs"] = out
+        return out
+    except Exception:
+        return None
+
+
+def list_process_names():
+    """Lower-case names of running processes from the cached Toolhelp snapshot."""
+    snap = _snapshot_procs()
+    if not snap:
+        return set()
+    return {name for name, _ppid in snap.values()}
+
+
+def find_process_pids(name):
+    """Running PIDs for name from the cached Toolhelp snapshot."""
+    snap = _snapshot_procs()
+    if not snap:
+        return []
+    low = name.lower()
+    return [pid for pid, (pname, _ppid) in snap.items() if pname == low]
+
+
 def sha256(data):
     return hashlib.sha256(data).hexdigest()
 

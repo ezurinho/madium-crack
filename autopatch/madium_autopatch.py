@@ -26,7 +26,7 @@ LOG = os.path.join(WORK, "autopatch.log")
 STATE = os.path.join(WORK, "autopatch_state.json")
 FAILED = os.path.join(WORK, "autopatch_failed.txt")
 VERSION_FILE = os.path.join(WORK, "crack_version.json")
-POLL_SECONDS = 5
+POLL_SECONDS = 10
 MAX_BACKUPS = 6
 CRACK_VERSION = "1.23.2"
 MADIUM_VERSION_FALLBACK = "4.1.2"
@@ -42,7 +42,7 @@ AGENT_FILE = os.path.join(os.path.dirname(SETTINGS_FILE), "crack-agent.json")
 AGENT_OBS_FILE = os.path.join(os.path.dirname(SETTINGS_FILE), "crack-agent-obs.json")
 REPAIR_FILE = os.path.join(os.path.dirname(SETTINGS_FILE), "crack-repair.json")
 AGENT_MEMORY_FILE = os.path.join(WORK, "agent_memory.json")
-AGENT_EVERY = 5
+AGENT_EVERY = 30
 AGENT_TASK = "MadiumAutoPatch"
 ROBLOX_ROOTS = [
     r"C:\Program Files\Roblox\Versions",
@@ -707,6 +707,12 @@ def self_update(state, check_only=False, force=False):
 
 
 def _proc_running(name):
+    mc = _core()
+    if mc is not None and hasattr(mc, "find_process_pids"):
+        try:
+            return bool(mc.find_process_pids(name))
+        except Exception:
+            pass
     try:
         r = subprocess.run(["tasklist", "/FI", "IMAGENAME eq " + name, "/NH"], capture_output=True, text=True, creationflags=0x08000000, timeout=30)
         return name.lower() in (r.stdout or "").lower()
@@ -1617,7 +1623,7 @@ def handle_requests(exe_path, state=None):
 # Crack Agent: watches the PC every few seconds, plans, acts, verifies, rolls
 # back when a fix makes things worse, and learns which fix works per symptom.
 # ---------------------------------------------------------------------------
-AGENT_EVERY = 5
+AGENT_EVERY = 30
 AGENT_TASK = "MadiumAutoPatch"
 AGENT_READY_FILE = os.path.join(WORK, "anticipate.json")
 AGENT_READY_DIR = os.path.join(WORK, "ready")
@@ -1658,17 +1664,24 @@ _AGENT_ANTIC = {"busy": False}
 
 def _agent_procs():
     now = time.time()
-    if now - _AGENT_CACHE["procs"] < 8 and _AGENT_CACHE["proc_names"]:
+    if now - _AGENT_CACHE["procs"] < 30 and _AGENT_CACHE["proc_names"]:
         return _AGENT_CACHE["proc_names"]
     names = set()
-    try:
-        r = subprocess.run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, text=True, creationflags=0x08000000, timeout=30)
-        for line in (r.stdout or "").splitlines():
-            i = line.find('","')
-            if line.startswith('"') and i > 1:
-                names.add(line[1:i].lower())
-    except Exception:
-        names = set()
+    mc = _core()
+    if mc is not None and hasattr(mc, "list_process_names"):
+        try:
+            names = set(mc.list_process_names())
+        except Exception:
+            names = set()
+    if not names:
+        try:
+            r = subprocess.run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, text=True, creationflags=0x08000000, timeout=30)
+            for line in (r.stdout or "").splitlines():
+                i = line.find('","')
+                if line.startswith('"') and i > 1:
+                    names.add(line[1:i].lower())
+        except Exception:
+            names = set()
     if names:
         _AGENT_CACHE["procs"] = now
         _AGENT_CACHE["proc_names"] = names
@@ -1811,7 +1824,7 @@ def _run_task_query(args):
 
 def _agent_task_info(force=False):
     now = time.time()
-    if not force and _AGENT_CACHE["task_info"] is not None and now - _AGENT_CACHE["task"] < 60:
+    if not force and _AGENT_CACHE["task_info"] is not None and now - _AGENT_CACHE["task"] < 120:
         return _AGENT_CACHE["task_info"]
     info = None
     try:
