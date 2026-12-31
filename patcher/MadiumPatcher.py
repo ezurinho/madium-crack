@@ -245,19 +245,20 @@ def setup_autopatch(exe_path, log=print):
     newer = newer_installed(base)
     if newer:
         log("Auto-update: installed crack v%s is newer than this Patcher (v%s); keeping the installed files" % (newer, mc.CRACK_VERSION))
-    else:
-        for name in ("madium_autopatch.py", "madium_core.py", "MadiumAutoPatch.exe"):
-            dst = os.path.join(ap_dir, name)
-            src = _find_resource(name)
-            if src and os.path.abspath(src) != os.path.abspath(dst):
-                try:
-                    shutil.copyfile(src, dst)
-                    copied.append(name)
-                except Exception as e:
-                    log("Auto-update warning: copy %s failed: %s" % (name, e))
-            elif not src and not os.path.isfile(dst):
-                if _download_resource(name, dst, log):
-                    copied.append(name)
+    for name in ("madium_autopatch.py", "madium_core.py", "MadiumAutoPatch.exe"):
+        dst = os.path.join(ap_dir, name)
+        if newer and os.path.isfile(dst):
+            continue
+        src = _find_resource(name)
+        if src and os.path.abspath(src) != os.path.abspath(dst):
+            try:
+                shutil.copyfile(src, dst)
+                copied.append(name)
+            except Exception as e:
+                log("Auto-update warning: copy %s failed: %s" % (name, e))
+        elif not src and not os.path.isfile(dst):
+            if _download_resource(name, dst, log):
+                copied.append(name)
     frozen = os.path.join(ap_dir, "MadiumAutoPatch.exe")
     user = "%s\\%s" % (os.environ.get("USERDOMAIN", ""), os.environ.get("USERNAME", ""))
     xml_path = os.path.join(ap_dir, "madium-autopatch-task.xml")

@@ -28,11 +28,25 @@ REPORT = r"C:\Users\Administrator\.capy\artifacts\captain-pepe\reports\HOME-139.
 UIA = os.path.join(WORK, "uia_probe.ps1")
 MCP_CALL = os.path.join(WORK, "mcp_call.py")
 EXE = r"C:\Users\Administrator\AppData\Local\Madium\Bin\Madium.exe"
-PATCHED_SHA = "83dfc5c617aa2c74206a409f39a10689c368a4a51d3eadda92d840aeb97281c0"
+EXPECTED = os.path.join(WORK, "expected.json")
+PATCHED_SHA = "53928b75d1193ebe1a1e32c9241b2e0ba4a85abb081ad44b430f0b9a3ec4b611"
 OLD_PID = 5540
 POLL_SECONDS = 5
 NO_WINDOW = 0x08000000
 ACCOUNT_ROW = re.compile(r"Account\s*\|\s*[A-Za-z]")
+
+
+def expected_sha():
+    """Read the expected patched exe sha from verify/expected.json, fall back to the constant."""
+    try:
+        with open(EXPECTED, "r", encoding="utf-8") as f:
+            d = json.load(f)
+        sha = str(d.get("patched_sha256") or "").strip().lower()
+        if re.fullmatch(r"[0-9a-f]{64}", sha):
+            return sha
+    except Exception:
+        pass
+    return PATCHED_SHA
 
 
 def log(msg):
@@ -76,7 +90,7 @@ def uia_text(pid, timeout=25):
         r = subprocess.run(
             ["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass",
              "-File", UIA, "-ProcId", str(pid)],
-            capture_output=True, text=True, timeout=timeout, creationflags=NO_WINDOW,
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, creationflags=NO_WINDOW,
         )
         out = r.stdout or ""
     except Exception as e:
@@ -91,7 +105,7 @@ def mcp_call(method, params=None, timeout=25):
     try:
         r = subprocess.run(
             [sys.executable, MCP_CALL, "call", method, json.dumps(params or {})],
-            capture_output=True, text=True, timeout=timeout, creationflags=NO_WINDOW,
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, creationflags=NO_WINDOW,
         )
         data = json.loads(r.stdout)
         res = data.get("result", {})
@@ -149,11 +163,13 @@ def verify(pid):
         pass
     rs = mcp_call("runtime_status")
     clients = mcp_call("list_runtime_clients")
+    want_sha = expected_sha()
     result = {
         "ts": time.strftime("%Y-%m-%d %H:%M:%S"),
         "pid": pid,
         "exe_sha256": exe_sha,
-        "exe_patched": exe_sha == PATCHED_SHA,
+        "expected_sha256": want_sha,
+        "exe_patched": exe_sha == want_sha,
         "account_status": account_status,
         "account_active_label": has_active_label,
         "time_left_text": has_time_left,

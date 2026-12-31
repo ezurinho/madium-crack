@@ -28,7 +28,7 @@ FAILED = os.path.join(WORK, "autopatch_failed.txt")
 VERSION_FILE = os.path.join(WORK, "crack_version.json")
 POLL_SECONDS = 5
 MAX_BACKUPS = 6
-CRACK_VERSION = "1.23.1"
+CRACK_VERSION = "1.23.2"
 MADIUM_VERSION_FALLBACK = "4.1.2"
 UPDATE_MANIFEST = os.environ.get("MADIUM_UPDATE_URL", "https://github.com/ezurinho/madium-crack/releases/latest/download/version.json")
 UPDATE_EVERY = 3600
@@ -507,6 +507,14 @@ def _replace_file(dst, data):
         pass
 
 
+SHA_RE = re.compile(r"^[0-9a-f]{64}$")
+
+
+def _clean_sha(v):
+    s = str(v or "").strip().lower()
+    return s if SHA_RE.match(s) else ""
+
+
 def _self_update_apply(state, latest, req, now, pend=None, force=False):
     tries = dict((pend or {}).get("tries") or {})
     errors = {}
@@ -514,8 +522,14 @@ def _self_update_apply(state, latest, req, now, pend=None, force=False):
     pending = []
     for name, info in req.items():
         dst = os.path.join(WORK, name)
-        want = info.get("sha256")
+        want = _clean_sha(info.get("sha256"))
         try:
+            if not want:
+                tries[name] = int(tries.get(name, 0)) + 1
+                pending.append(name)
+                errors[name] = "bad sha256 in manifest"
+                log("self-update: bad sha256 for %s" % name)
+                continue
             if os.path.isfile(dst) and sha256(open(dst, "rb").read()) == want:
                 tries.pop(name, None)
                 continue
@@ -532,6 +546,13 @@ def _self_update_apply(state, latest, req, now, pend=None, force=False):
                 errors[name] = str(e)[:120]
                 log("self-update: %s failed: %s" % (name, e))
                 continue
+            size = info.get("size")
+            if isinstance(size, int) and size >= 0 and len(data) != size:
+                tries[name] = n + 1
+                pending.append(name)
+                errors[name] = "size mismatch (%d != %d)" % (len(data), size)
+                log("self-update: size mismatch for %s (%d != %d)" % (name, len(data), size))
+                continue
             if sha256(data) != want:
                 tries[name] = n + 1
                 pending.append(name)
@@ -539,6 +560,16 @@ def _self_update_apply(state, latest, req, now, pend=None, force=False):
                 log("self-update: sha mismatch for %s" % name)
                 continue
             _replace_file(dst, data)
+            try:
+                got = sha256(open(dst, "rb").read())
+            except Exception:
+                got = ""
+            if got != want:
+                tries[name] = n + 1
+                pending.append(name)
+                errors[name] = "verify failed"
+                log("self-update: verify failed for %s" % name)
+                continue
             changed.append(name)
             tries.pop(name, None)
         except Exception as e:
@@ -548,8 +579,9 @@ def _self_update_apply(state, latest, req, now, pend=None, force=False):
             log("self-update: %s failed: %s" % (name, e))
     for name, info in req.items():
         dst = os.path.join(WORK, name)
+        want = _clean_sha(info.get("sha256"))
         try:
-            ok = os.path.isfile(dst) and sha256(open(dst, "rb").read()) == info.get("sha256")
+            ok = bool(want) and os.path.isfile(dst) and sha256(open(dst, "rb").read()) == want
         except Exception:
             ok = False
         if not ok and name not in pending:
@@ -581,6 +613,38 @@ def _self_update_apply(state, latest, req, now, pend=None, force=False):
     return state
 
 
+def _clear_stale_update(state, now):
+    upd = state.get("update")
+    if not isinstance(upd, dict) or not upd.get("ok"):
+        state["update"] = {"ok": True, "error": "", "files": [], "ts": now}
+        save_state(state)
+
+
+def _cleanup_update_leftovers():
+    """Remove .new / .old files left behind by an interrupted self-update swap."""
+    try:
+        names = os.listdir(WORK)
+    except Exception:
+        return []
+    bases = tuple(n.lower() for n in UPDATE_FILES)
+    removed = []
+    for n in names:
+        low = n.lower()
+        for b in bases:
+            if low == b + ".new" or low == b + ".old" or low.startswith(b + ".old."):
+                try:
+                    p = os.path.join(WORK, n)
+                    if os.path.isfile(p):
+                        os.remove(p)
+                        removed.append(n)
+                except Exception:
+                    pass
+                break
+    if removed:
+        log("self-update: removed leftover " + ", ".join(removed))
+    return removed
+
+
 def self_update(state, check_only=False, force=False):
     """Check the public releases repo for a newer crack and update the AutoPatch files.
     Commits the new version only when every required file matches its sha; failed files stay
@@ -609,25 +673,35 @@ def self_update(state, check_only=False, force=False):
     state["latest_ts"] = now
     save_state(state)
     if check_only:
+        if not pend:
+            _clear_stale_update(state, now)
         return state
     local = load_version()
-    if not latest or _ver_tuple(latest) < _ver_tuple(local):
-        return state
-    if _ver_tuple(latest) == _ver_tuple(local) and not force:
+    lt, lv = _ver_tuple(latest), _ver_tuple(local)
+    if not latest or lt < lv:
         if not pend:
+            _clear_stale_update(state, now)
+        return state
+    if lt == lv and not force:
+        if not pend:
+            _clear_stale_update(state, now)
             return state
     files = manifest.get("files", {})
     req = {}
     for name in UPDATE_FILES:
         info = files.get(name)
-        if info and info.get("url") and info.get("sha256"):
-            req[name] = {"url": info["url"], "sha256": info["sha256"]}
+        want = _clean_sha(info.get("sha256")) if isinstance(info, dict) else ""
+        if isinstance(info, dict) and info.get("url") and want:
+            req[name] = {"url": info["url"], "sha256": want, "size": info.get("size")}
     if pend and pend.get("version") == latest:
         for name, info in (pend.get("files") or {}).items():
             req.setdefault(name, info)
     else:
         pend = None
     if not req:
+        state["update"] = {"ok": False, "error": "version.json has no files for v%s" % (latest or "?"), "files": [], "ts": now}
+        save_state(state)
+        log("self-update: version.json has no usable files for v%s" % (latest or "?"))
         return state
     return _self_update_apply(state, latest, req, now, pend, force=force)
 
@@ -852,6 +926,21 @@ def _update_settings(**kv):
         return False
 
 
+def _heartbeat_update(state):
+    """Do not report an old update error after a later manifest check succeeded."""
+    upd = state.get("update")
+    if isinstance(upd, dict) and not upd.get("ok") and not state.get("pending_update"):
+        try:
+            lat = state.get("latest")
+            if lat and _ver_gt(lat, CRACK_VERSION):
+                return upd
+            if float(state.get("latest_ts") or 0) > float(upd.get("ts") or 0):
+                return {"ok": True, "error": "", "files": [], "ts": state.get("latest_ts")}
+        except Exception:
+            pass
+    return upd
+
+
 def _write_heartbeat(exe_path, state):
     """Write Config/crack-watch.json so the Crack panel can show that the auto-patch is alive."""
     try:
@@ -863,7 +952,7 @@ def _write_heartbeat(exe_path, state):
             "sha256": state.get("sha256"),
             "latest": state.get("latest"),
             "latest_ts": state.get("latest_ts"),
-            "update": state.get("update"),
+            "update": _heartbeat_update(state),
         }
         os.makedirs(os.path.dirname(WATCH_FILE), exist_ok=True)
         tmp = WATCH_FILE + ".new"
@@ -1590,14 +1679,134 @@ def _agent_running(name):
     return name.lower() in _agent_procs()
 
 
+_AGENT_TASK_SEEN = {"key": None}
+
+
 def _agent_task_exe(action):
     a = (action or "").strip()
+    if not a:
+        return ""
     if a.startswith('"'):
         j = a.find('"', 1)
         if j > 1:
             return a[1:j]
-    p = a.split(" ")[0] if a else ""
+    m = re.match(r"^(.+?\.exe)(?=\s|$)", a, re.I)
+    if m:
+        return m.group(1).strip()
+    p = a.split(" ")[0]
     return p if p.lower().endswith(".exe") else ""
+
+
+def _agent_exe_exists(p):
+    p = str(p or "").strip().strip('"')
+    if not p:
+        return False
+    try:
+        if os.path.isfile(p):
+            return True
+    except Exception:
+        pass
+    if "\\" not in p and "/" not in p:
+        try:
+            return bool(shutil.which(p))
+        except Exception:
+            return False
+    return False
+
+
+def _agent_task_exe_bad(tinfo, own_exe):
+    """True when the task action points to a missing or wrong exe (VBS/pythonw fallbacks are ok)."""
+    exe = str(tinfo.get("exe") or "").strip()
+    if not exe:
+        return False
+    action = str(tinfo.get("action") or "")
+    base = os.path.basename(exe).lower()
+    if base in ("wscript.exe", "cscript.exe"):
+        m = re.search(r'"([^"]+)"', action) or re.search(r"([A-Za-z]:\\[^\s\"']+)", action)
+        if m and not os.path.isfile(m.group(1)):
+            return True
+        return False
+    if base in ("pythonw.exe", "python.exe", "py.exe"):
+        low = action.lower()
+        return not ("madium_autopatch" in low or ".vbs" in low)
+    if not _agent_exe_exists(exe):
+        return True
+    if own_exe and os.path.isfile(own_exe):
+        try:
+            return os.path.normcase(os.path.abspath(exe)) != os.path.normcase(os.path.abspath(own_exe))
+        except Exception:
+            return False
+    return False
+
+
+def _agent_task_xml_parse(text):
+    if not text or "<Task" not in text:
+        return None
+    import html as _html
+    cmd_m = re.search(r"<Command>(.*?)</Command>", text, re.S | re.I)
+    if not cmd_m:
+        return None
+    cmd = _html.unescape(cmd_m.group(1)).strip()
+    if not cmd:
+        return None
+    args_m = re.search(r"<Arguments>(.*?)</Arguments>", text, re.S | re.I)
+    args = _html.unescape(args_m.group(1)).strip() if args_m else ""
+    action = (cmd + (" " + args if args else "")).strip()
+    enabled = True
+    sm = re.search(r"<Settings>(.*?)</Settings>", text, re.S | re.I)
+    if sm:
+        em = re.search(r"<Enabled>\s*(true|false)\s*</Enabled>", sm.group(1), re.I)
+        if em and em.group(1).lower() == "false":
+            enabled = False
+    tr_m = re.search(r"<Triggers>(.*?)</Triggers>", text, re.S | re.I)
+    if tr_m and enabled:
+        raw_blocks = re.findall(r"<(?:LogonTrigger|TimeTrigger|BootTrigger|CalendarTrigger|DailyTrigger)\b[^>]*>.*?</(?:LogonTrigger|TimeTrigger|BootTrigger|CalendarTrigger|DailyTrigger)>", tr_m.group(1), re.S | re.I)
+        if raw_blocks and all(re.search(r"<Enabled>\s*false\s*</Enabled>", b, re.I) for b in raw_blocks):
+            enabled = False
+    return {"exists": True, "enabled": enabled, "action": action, "exe": _agent_task_exe(cmd)}
+
+
+def _agent_task_csv_parse(out):
+    import csv
+    import io
+    try:
+        rows = list(csv.reader(io.StringIO(out)))
+    except Exception:
+        return None
+    if len(rows) < 2:
+        return None
+    d = dict(zip(rows[0], rows[1]))
+    act = ""
+    for key in ("Task To Run", "Tarea que se ejecutar\u00e1", "Tarea que se ejecutara"):
+        if d.get(key):
+            act = d[key]
+            break
+    if not act:
+        for v in d.values():
+            lv = (v or "").lower()
+            if ":\\" in lv and (lv.endswith(".exe") or ".exe " in lv):
+                act = v
+                break
+    if not act:
+        m = re.search(r'([A-Za-z]:\\[^",]*?\.exe)', out)
+        if m:
+            act = m.group(1)
+    enabled = True
+    for k, v in d.items():
+        kl = k.lower().strip()
+        lv = (v or "").lower().strip()
+        if kl in ("status", "estado") or "scheduled task state" in kl or "estado de la tarea" in kl:
+            if lv.startswith("disabled") or lv.startswith("deshabilitad"):
+                enabled = False
+    return {"action": act, "enabled": enabled}
+
+
+def _run_task_query(args):
+    try:
+        return subprocess.run(["schtasks", "/Query", "/TN", AGENT_TASK] + args, capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", creationflags=0x08000000, timeout=30)
+    except Exception:
+        return None
 
 
 def _agent_task_info(force=False):
@@ -1606,46 +1815,44 @@ def _agent_task_info(force=False):
         return _AGENT_CACHE["task_info"]
     info = None
     try:
-        import csv
-        import io
-        r = subprocess.run(["schtasks", "/Query", "/TN", AGENT_TASK, "/FO", "CSV", "/V"], capture_output=True, text=True, creationflags=0x08000000, timeout=30)
-        out = (r.stdout or "").strip()
-        if r.returncode == 0 and out:
-            act = ""
-            enabled = True
-            try:
-                rows = list(csv.reader(io.StringIO(out)))
-                if len(rows) >= 2:
-                    d = dict(zip(rows[0], rows[1]))
-                    for key in ("Task To Run", "Tarea que se ejecutar\u00e1", "Tarea que se ejecutara"):
-                        if d.get(key):
-                            act = d[key]
-                            break
-                    if not act:
-                        for v in d.values():
-                            lv = v.lower()
-                            if ":\\" in lv and (lv.endswith(".exe") or ".exe " in lv):
-                                act = v
-                                break
-                    for k, v in d.items():
-                        kl = k.lower().strip()
-                        lv = (v or "").lower().strip()
-                        if kl in ("status", "estado") or "scheduled task state" in kl or "estado de la tarea" in kl:
-                            if lv.startswith("disabled") or lv.startswith("deshabilitad"):
-                                enabled = False
-            except Exception:
-                pass
-            if not act:
-                m = re.search(r'([A-Za-z]:\\[^",]*?\.exe)', out)
-                if m:
-                    act = m.group(1)
-            info = {"exists": True, "enabled": enabled, "action": act, "exe": _agent_task_exe(act)}
-        else:
+        rx = _run_task_query(["/XML"])
+        if rx is not None and rx.returncode == 0 and (rx.stdout or "").strip():
+            info = _agent_task_xml_parse(rx.stdout or "")
+        if info is None:
+            rc = _run_task_query(["/FO", "CSV", "/V"])
+            if rc is not None and rc.returncode == 0 and (rc.stdout or "").strip():
+                c = _agent_task_csv_parse(rc.stdout)
+                if c:
+                    info = {"exists": True, "enabled": c["enabled"], "action": c["action"], "exe": _agent_task_exe(c["action"])}
+        if info is None:
+            time.sleep(0.2)
+            rc = _run_task_query(["/FO", "CSV", "/V"])
+            if rc is not None and rc.returncode == 0 and (rc.stdout or "").strip():
+                c = _agent_task_csv_parse(rc.stdout)
+                if c:
+                    info = {"exists": True, "enabled": c["enabled"], "action": c["action"], "exe": _agent_task_exe(c["action"])}
+        if info is not None and info.get("exists"):
+            rc = _run_task_query(["/FO", "CSV", "/V"])
+            if rc is not None and rc.returncode == 0 and (rc.stdout or "").strip():
+                c = _agent_task_csv_parse(rc.stdout)
+                if c:
+                    if not info.get("action"):
+                        info["action"] = c["action"]
+                        info["exe"] = _agent_task_exe(c["action"])
+                    if not c["enabled"]:
+                        info["enabled"] = False
+        if info is None:
             info = {"exists": False, "enabled": False, "action": "", "exe": ""}
     except Exception:
         info = None
     _AGENT_CACHE["task"] = now
     _AGENT_CACHE["task_info"] = info
+    if info is not None:
+        key = (bool(info.get("exists")), bool(info.get("enabled")), os.path.normcase(str(info.get("exe") or "")))
+        if _AGENT_TASK_SEEN["key"] != key:
+            if _AGENT_TASK_SEEN["key"] is not None:
+                log("AGENT task state changed: exists=%s enabled=%s exe=%s" % (key[0], key[1], info.get("exe") or ""))
+            _AGENT_TASK_SEEN["key"] = key
     return info
 
 
@@ -2443,15 +2650,17 @@ def _agent_run_key_get():
 def _agent_fix_task(obs):
     exe_path = obs["exe_path"]
     why = "the MadiumAutoPatch task was missing, disabled or pointed to a missing file"
+    frozen = os.path.join(WORK, "MadiumAutoPatch.exe")
     xml = os.path.join(WORK, "madium-autopatch-task.xml")
     if os.path.isfile(xml):
         _schtasks(["/Create", "/TN", AGENT_TASK, "/XML", xml, "/F"])
-        if _agent_task_info(force=True) and _agent_task_info().get("exists") and _agent_task_info().get("enabled"):
+        ti = _agent_task_info(force=True)
+        if ti and ti.get("exists") and ti.get("enabled") and not _agent_task_exe_bad(ti, frozen):
             return {"ok": True, "detail": "registered the MadiumAutoPatch task again from its XML", "why": why}
-    frozen = os.path.join(WORK, "MadiumAutoPatch.exe")
     if os.path.isfile(frozen):
         _schtasks(["/Create", "/TN", AGENT_TASK, "/TR", '"%s" --exe "%s"' % (frozen, exe_path), "/SC", "ONLOGON", "/RL", "LIMITED", "/F"])
-        if _agent_task_info(force=True) and _agent_task_info().get("exists") and _agent_task_info().get("enabled"):
+        ti = _agent_task_info(force=True)
+        if ti and ti.get("exists") and ti.get("enabled") and not _agent_task_exe_bad(ti, frozen):
             return {"ok": True, "detail": "created the MadiumAutoPatch task (runs at logon)", "why": why}
     if _agent_run_key_set(exe_path):
         return {"ok": True, "detail": "Task Scheduler failed, so the watcher now starts from the Run key", "why": why}
@@ -2819,8 +3028,7 @@ def agent_tick(state, force=False):
     tinfo = _agent_task_info()
     if tinfo is not None:
         own_exe = os.path.join(WORK, "MadiumAutoPatch.exe")
-        wrong_exe = bool(tinfo.get("exe")) and os.path.isfile(own_exe) and os.path.normcase(tinfo["exe"]) != os.path.normcase(own_exe)
-        broken = (not tinfo.get("exists")) or (not tinfo.get("enabled")) or (bool(tinfo.get("exe")) and not os.path.isfile(tinfo["exe"])) or wrong_exe
+        broken = (not tinfo.get("exists")) or (not tinfo.get("enabled")) or _agent_task_exe_bad(tinfo, own_exe)
         if broken:
             if not run_case("task_missing", "Auto-patch task", True, {"task_fix": _agent_fix_task}, "the MadiumAutoPatch task is missing or disabled"):
                 pass
@@ -3236,6 +3444,7 @@ def main():
     if once:
         state = process_once(exe_path, state)
         state = self_update(state, force=force_update)
+        _cleanup_update_leftovers()
         _write_heartbeat(exe_path, state)
         return
     log("autopatch watcher started (exe=%s)" % exe_path)
@@ -3266,6 +3475,7 @@ def main():
                 state = self_update(state)
             elif check_req:
                 state = self_update(state, check_only=True)
+            _cleanup_update_leftovers()
             state = roblox_watch(state)
             _handler_guard(state)
             stats_watch()

@@ -19,16 +19,19 @@ if not os.path.isfile(JS):
     JS = os.path.join(PATCHER, "crack_ui.js")
 MARKER = "/*__MADIUM_CRACK_UI__*/"
 SLOTS = {"4.1.2": 152751, "4.1.1": 151398, "4.1.0": 135367}
+ASSETS = os.environ.get("MADIUM_BUILD_ROOT") or ROOT
 BACKUPS = {
-    "4.1.2": os.path.join(ROOT, "backups", "Madium-4.1.2.exe.orig"),
-    "4.1.1": os.path.join(ROOT, "backups", "Madium-4.1.1.exe.orig"),
-    "4.1.0": os.path.join(ROOT, "backups", "Madium-c2d79e2ad732.exe.orig"),
+    "4.1.2": os.path.join(ASSETS, "backups", "Madium-4.1.2.exe.orig"),
+    "4.1.1": os.path.join(ASSETS, "backups", "Madium-4.1.1.exe.orig"),
+    "4.1.0": os.path.join(ASSETS, "backups", "Madium-c2d79e2ad732.exe.orig"),
 }
 
 
 def check_slots(js_bytes):
     """Check the embedded UI fits the compressed frontend asset slot of every supported build."""
-    ok = True
+    ok = js_bytes <= SLOTS["4.1.2"]
+    if not ok:
+        print("slot check: embedded JS %d > %d bytes" % (js_bytes, SLOTS["4.1.2"]))
     try:
         import importlib
         sys.path.insert(0, PATCHER)
@@ -84,6 +87,7 @@ def esbuild_js(js):
 
 def main():
     src = open(CORE, encoding="utf-8").read()
+    old_src = src
     js = open(JS, encoding="utf-8").read()
     assert "'''" not in js
     js = "\n".join(l.strip() for l in js.splitlines() if l.strip())
@@ -105,6 +109,8 @@ def main():
     n = len(js.encode("utf-8"))
     print("embedded", n, "bytes (" + kind + ")")
     if not check_slots(n):
+        open(CORE, "w", encoding="utf-8").write(old_src)
+        print("core restored (old UI kept)")
         sys.exit(1)
 
 

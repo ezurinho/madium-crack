@@ -153,6 +153,7 @@
       '<div class="mc-k">Roblox</div><div class="mc-v" data-mc="v-roblox">\u2026</div>' +
       '<div class="mc-k">Clients</div><div class="mc-v" data-mc="v-clients">\u2026</div>' +
       '<div class="mc-k">Auto-patch</div><div class="mc-v" data-mc="v-watch">\u2026</div>' +
+      '<div class="mc-k">Update</div><div class="mc-v" data-mc="v-update">\u2026</div>' +
       '<div class="mc-k">Blocker</div><div class="mc-v" data-mc="v-block">\u2026</div>' +
       '<div class="mc-k">Agent</div><div class="mc-v" data-mc="v-agent">\u2026</div>' +
       '<div class="mc-k">Failed</div><div class="mc-v" data-mc="v-failed">\u2026</div>' +
@@ -184,6 +185,14 @@
     return (sec / 3600).toFixed(1) + "h";
   }
 
+  function updateState(w) {
+    var u = w && w.update ? w.update : null;
+    if (u && !u.ok && w && Number(w.latest_ts || 0) > Number(u.ts || 0) && (!w.latest || cmp(w.latest, w.version) <= 0)) {
+      return { ok: true, error: "", files: [], ts: Number(w.latest_ts || 0), stale: true };
+    }
+    return u;
+  }
+
   async function watchTick() {
     try {
       var inst = (await inv("get_roblox_instances")) || [];
@@ -205,6 +214,13 @@
     for (var i = 0; i < els.length; i++) { els[i].textContent = txt; els[i].className = "mc-v " + cls; }
     var ws = document.querySelectorAll('[data-mc="watch-start"]');
     for (var j = 0; j < ws.length; j++) ws[j].hidden = cls === "mc-ok";
+    var uels = document.querySelectorAll('[data-mc="v-update"]');
+    var us = updateState(w), utxt = "not checked", ucls = "";
+    if (us) {
+      if (us.ok) { utxt = "ok" + (w && w.latest ? " \u00b7 latest v" + w.latest : ""); ucls = " mc-ok"; }
+      else { utxt = "failed: " + (us.error || "unknown error"); ucls = " mc-bad"; }
+    } else if (w && w.latest) { utxt = "latest v" + w.latest; ucls = " mc-ok"; }
+    for (var u = 0; u < uels.length; u++) { uels[u].textContent = utxt; uels[u].className = "mc-v" + ucls; }
     var fels = document.querySelectorAll('[data-mc="v-failed"]');
     for (var q = 0; q < fels.length; q++) {
       fels[q].textContent = f && f.reason ? f.reason : "none";
@@ -392,12 +408,16 @@
     var mv = rel && rel.Versions && rel.Versions.Software ? rel.Versions.Software : "?";
     var sup = rel && rel.Versions && rel.Versions.FileVersion ? rel.Versions.FileVersion : "?";
     var ins = (h && h.install) || {};
+    var us = updateState(w), nowS = Date.now() / 1000;
+    var uline = "Update " + (us ? (us.ok ? "ok" : "failed: " + (us.error || "?")) : "not checked");
+    uline += " \u00b7 latest " + ((w && w.latest) || (S.latest && S.latest.version) || "?");
+    if (w && w.latest_ts) uline += " \u00b7 checked " + fmtAgo(nowS - Number(w.latest_ts)) + " ago";
     var lines = [
       "Madium Crack v" + VERSION + " \u00b7 Madium " + mv + " \u00b7 supports Roblox " + sup,
       "Roblox " + (ins.file_version || "?") + (ins.patched ? " patched" : " not patched"),
       "Crack files v" + ((vf && vf.version) || "?") + " \u00b7 watcher v" + ((w && w.version) || "?") + " \u00b7 latest " + ((w && w.latest) || (S.latest && S.latest.version) || "?"),
       "Madium exe sha256 " + (ins.sha256 || (w && w.sha256) || "?"),
-      "Update " + (w && w.update ? (w.update.ok ? "ok" : "failed: " + (w.update.error || "?")) : "not checked")
+      uline
     ];
     var logl = String(txt || "").split(/\r?\n/).filter(function (l) { return l.trim(); }).slice(-8);
     lines.push("--- log ---");
@@ -487,6 +507,24 @@
       var newer = cmp(j.version, VERSION) > 0;
       row(!newer, "Crack v" + VERSION + (newer ? " \u2014 v" + j.version + " is available" : " is the latest"));
     } else log("Could not check GitHub for crack updates.");
+    var w = null, ag = null;
+    try { w = JSON.parse(await fsRead("Config\\crack-watch.json")); } catch (e) {}
+    try { ag = JSON.parse(await fsRead("Config\\crack-agent.json")); } catch (e) {}
+    var nowS = Date.now() / 1000;
+    if (w && w.ts) {
+      var wage = nowS - Number(w.ts);
+      row(wage < 45, wage < 45 ? "Auto-patch: running \u00b7 v" + (w.version || "?") : "Auto-patch is not running (last check " + fmtAgo(wage) + " ago)");
+      var us = updateState(w);
+      if (us && !us.ok) row(false, "Update failed: " + (us.error || "unknown error"));
+      else if (w.latest) row(true, "Update check: latest v" + w.latest);
+    } else row(false, "Auto-patch: no heartbeat yet");
+    if (ag && ag.ts) {
+      var aage = nowS - Number(ag.ts);
+      if (aage > 60) row(false, "Agent is not running (last check " + fmtAgo(aage) + " ago)");
+      else if (ag.status === "ok") row(true, "Agent: all good");
+      else if (ag.status === "fixed") row(true, "Agent fixed: " + (ag.summary || ""));
+      else row(false, "Agent: " + (ag.summary || ag.status || "needs attention"));
+    } else row(false, "Agent: no report yet");
     var ff = null;
     try { ff = JSON.parse(await fsRead("Config\\crack-failed.json")); } catch (e) {}
     if (ff && ff.reason) row(false, "Last patch failed: " + ff.reason);
