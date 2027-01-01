@@ -3599,8 +3599,6 @@ def _rg_worker(pid):
         pass
     if hproc:
         k.CloseHandle(hproc)
-    with ROBLOX_GUARD["lock"]:
-        ROBLOX_GUARD["seen"].pop(pid, None)
 
 
 def _roblox_guard_loop():
