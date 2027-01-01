@@ -16,6 +16,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import threading
 import time
 import traceback
 
@@ -28,7 +29,7 @@ FAILED = os.path.join(WORK, "autopatch_failed.txt")
 VERSION_FILE = os.path.join(WORK, "crack_version.json")
 POLL_SECONDS = 10
 MAX_BACKUPS = 6
-CRACK_VERSION = "1.23.2"
+CRACK_VERSION = "1.24.0"
 MADIUM_VERSION_FALLBACK = "4.1.2"
 UPDATE_MANIFEST = os.environ.get("MADIUM_UPDATE_URL", "https://github.com/ezurinho/madium-crack/releases/latest/download/version.json")
 UPDATE_EVERY = 3600
@@ -3429,6 +3430,205 @@ def repair_request(exe_path, state):
     return repair_all(exe_path, state), True
 
 
+ROBLOX_GUARD_POLL = 0.03
+ROBLOX_GUARD_PATCHES = (
+    (0x4e09c4, "0f 84 2d 08 00 00", b"\x90" * 6),
+    (0x4e0b3d, "e8 ae fa ff ff", bytes.fromhex("e9d4000000")),
+    (0x4e0eed, "0f 84 04 03 00 00", b"\x90" * 6),
+)
+ROBLOX_GUARD = {"started": False, "seen": {}, "lock": None}
+_ROBLOX_GUARD_K32 = {}
+
+
+def _rg_k32():
+    k = _ROBLOX_GUARD_K32.get("k")
+    if k is not None:
+        return k
+    import ctypes
+    import ctypes.wintypes as wt
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    H = ctypes.c_void_p
+    k.DebugActiveProcess.argtypes = [wt.DWORD]
+    k.DebugActiveProcess.restype = wt.BOOL
+    k.DebugActiveProcessStop.argtypes = [wt.DWORD]
+    k.DebugActiveProcessStop.restype = wt.BOOL
+    k.DebugSetProcessKillOnExit.argtypes = [wt.BOOL]
+    k.DebugSetProcessKillOnExit.restype = wt.BOOL
+    k.WaitForDebugEvent.argtypes = [ctypes.c_void_p, wt.DWORD]
+    k.WaitForDebugEvent.restype = wt.BOOL
+    k.ContinueDebugEvent.argtypes = [wt.DWORD, wt.DWORD, wt.DWORD]
+    k.ContinueDebugEvent.restype = wt.BOOL
+    k.OpenProcess.argtypes = [wt.DWORD, wt.BOOL, wt.DWORD]
+    k.OpenProcess.restype = H
+    k.CloseHandle.argtypes = [H]
+    k.CloseHandle.restype = wt.BOOL
+    k.VirtualProtectEx.argtypes = [H, ctypes.c_void_p, ctypes.c_size_t, wt.DWORD, ctypes.POINTER(wt.DWORD)]
+    k.VirtualProtectEx.restype = wt.BOOL
+    k.WriteProcessMemory.argtypes = [H, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.POINTER(ctypes.c_size_t)]
+    k.WriteProcessMemory.restype = wt.BOOL
+    k.ReadProcessMemory.argtypes = [H, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.POINTER(ctypes.c_size_t)]
+    k.ReadProcessMemory.restype = wt.BOOL
+    k.K32GetMappedFileNameW.argtypes = [H, ctypes.c_void_p, wt.LPWSTR, wt.DWORD]
+    k.K32GetMappedFileNameW.restype = wt.DWORD
+    k.CreateToolhelp32Snapshot.argtypes = [wt.DWORD, wt.DWORD]
+    k.CreateToolhelp32Snapshot.restype = H
+    k.Process32FirstW.argtypes = [H, ctypes.c_void_p]
+    k.Process32FirstW.restype = wt.BOOL
+    k.Process32NextW.argtypes = [H, ctypes.c_void_p]
+    k.Process32NextW.restype = wt.BOOL
+    _ROBLOX_GUARD_K32["k"] = k
+    return k
+
+
+def _rg_roblox_pids():
+    import ctypes
+    import ctypes.wintypes as wt
+
+    class PROCESSENTRY32W(ctypes.Structure):
+        _fields_ = [("dwSize", wt.DWORD), ("cntUsage", wt.DWORD), ("th32ProcessID", wt.DWORD),
+                    ("th32DefaultHeapID", ctypes.c_size_t), ("th32ModuleID", wt.DWORD), ("cntThreads", wt.DWORD),
+                    ("th32ParentProcessID", wt.DWORD), ("pcPriClassBase", ctypes.c_long), ("dwFlags", wt.DWORD),
+                    ("szExeFile", wt.WCHAR * 260)]
+
+    k = _rg_k32()
+    snap = k.CreateToolhelp32Snapshot(0x2, 0)
+    if not snap or snap == ctypes.c_void_p(-1).value:
+        return []
+    out = []
+    try:
+        e = PROCESSENTRY32W()
+        e.dwSize = ctypes.sizeof(PROCESSENTRY32W)
+        if k.Process32FirstW(snap, ctypes.byref(e)):
+            while True:
+                if e.szExeFile.lower() == "robloxplayerbeta.exe":
+                    out.append(int(e.th32ProcessID))
+                if not k.Process32NextW(snap, ctypes.byref(e)):
+                    break
+    finally:
+        k.CloseHandle(snap)
+    return out
+
+
+def _rg_read(k, hproc, addr, size):
+    import ctypes
+    buf = ctypes.create_string_buffer(size)
+    got = ctypes.c_size_t()
+    if k.ReadProcessMemory(hproc, addr, buf, size, ctypes.byref(got)) and got.value == size:
+        return buf.raw
+    return None
+
+
+def _rg_write(k, hproc, addr, data):
+    import ctypes
+    old = ctypes.c_uint32()
+    if not k.VirtualProtectEx(hproc, addr, len(data), 0x40, ctypes.byref(old)):
+        return False
+    w = ctypes.c_size_t()
+    ok = bool(k.WriteProcessMemory(hproc, addr, data, len(data), ctypes.byref(w)))
+    old2 = ctypes.c_uint32()
+    k.VirtualProtectEx(hproc, addr, len(data), old.value, ctypes.byref(old2))
+    return ok
+
+
+def _rg_patch(k, hproc, base):
+    ok = True
+    for rva, expect_hex, new in ROBLOX_GUARD_PATCHES:
+        addr = base + rva
+        cur = _rg_read(k, hproc, addr, len(new))
+        if cur is None:
+            ok = False
+            continue
+        if cur == new:
+            continue
+        if cur != bytes.fromhex(expect_hex):
+            log("roblox guard: unexpected bytes at %x: %s" % (addr, cur.hex()))
+            ok = False
+            continue
+        if not _rg_write(k, hproc, addr, new):
+            ok = False
+    return ok
+
+
+def _rg_worker(pid):
+    import ctypes
+    k = _rg_k32()
+    DBG_CONTINUE = 0x00010002
+    DBG_EXCEPTION_NOT_HANDLED = 0x80010001
+    if not k.DebugActiveProcess(pid):
+        with ROBLOX_GUARD["lock"]:
+            ROBLOX_GUARD["seen"].pop(pid, None)
+        return
+    k.DebugSetProcessKillOnExit(False)
+    hproc = k.OpenProcess(0x1F0FFF, False, pid)
+    ev = (ctypes.c_byte * 176)()
+    patched = False
+    try:
+        deadline = time.time() + 25.0
+        while time.time() < deadline:
+            if not k.WaitForDebugEvent(ctypes.byref(ev), 100):
+                continue
+            raw = bytes(ev)
+            code = struct.unpack_from("<I", raw, 0)[0]
+            tid = struct.unpack_from("<I", raw, 8)[0]
+            cont = DBG_CONTINUE
+            if code == 6:
+                base = struct.unpack_from("<Q", raw, 24)[0]
+                name = ""
+                if hproc:
+                    buf = ctypes.create_unicode_buffer(520)
+                    if k.K32GetMappedFileNameW(hproc, base, buf, 520):
+                        name = buf.value
+                if name.lower().endswith("\\madium.dll"):
+                    patched = _rg_patch(k, hproc, base)
+                    log("roblox guard: patched Madium.dll in pid %d (%s)" % (pid, "ok" if patched else "fail"))
+                    k.ContinueDebugEvent(pid, tid, DBG_CONTINUE)
+                    break
+            elif code == 1:
+                ecode = struct.unpack_from("<I", raw, 16)[0]
+                if ecode != 0x80000003:
+                    cont = DBG_EXCEPTION_NOT_HANDLED
+            elif code == 5:
+                k.ContinueDebugEvent(pid, tid, DBG_CONTINUE)
+                break
+            k.ContinueDebugEvent(pid, tid, cont)
+    except Exception:
+        log("roblox guard error: " + traceback.format_exc().replace("\n", " | "))
+    try:
+        k.DebugActiveProcessStop(pid)
+    except Exception:
+        pass
+    if hproc:
+        k.CloseHandle(hproc)
+    with ROBLOX_GUARD["lock"]:
+        ROBLOX_GUARD["seen"].pop(pid, None)
+
+
+def _roblox_guard_loop():
+    while True:
+        try:
+            pids = _rg_roblox_pids()
+            with ROBLOX_GUARD["lock"]:
+                seen = ROBLOX_GUARD["seen"]
+                for pid in list(seen):
+                    if pid not in pids:
+                        seen.pop(pid, None)
+                for pid in pids:
+                    if pid not in seen:
+                        seen[pid] = time.time()
+                        threading.Thread(target=_rg_worker, args=(pid,), daemon=True).start()
+        except Exception:
+            pass
+        time.sleep(ROBLOX_GUARD_POLL)
+
+
+def _roblox_guard_start():
+    if ROBLOX_GUARD["started"]:
+        return
+    ROBLOX_GUARD["lock"] = threading.Lock()
+    ROBLOX_GUARD["started"] = True
+    threading.Thread(target=_roblox_guard_loop, daemon=True).start()
+
+
 def main():
     exe_path = EXE
     once = False
@@ -3461,6 +3661,7 @@ def main():
         _write_heartbeat(exe_path, state)
         return
     log("autopatch watcher started (exe=%s)" % exe_path)
+    _roblox_guard_start()
     while True:
         try:
             if handle_requests(exe_path, state):
