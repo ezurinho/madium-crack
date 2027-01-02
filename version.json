@@ -1,29 +1,29 @@
 {
-  "version": "1.28.0",
+  "version": "1.29.0",
   "files": {
     "Installer-1.1.2-crack.exe": {
-      "sha256": "ba363677f83b504c6f4515a2ea298dd15c8179d9aaf56e5d9e89d99a6e9801f8",
-      "size": 33351715,
+      "sha256": "565884c9987eb3cf1109b6254e3749063e961529c43e3c6ed1a9ab6fe138e217",
+      "size": 33353140,
       "url": "https://github.com/ezurinho/madium-crack/releases/latest/download/Installer-1.1.2-crack.exe"
     },
     "MadiumPatcher.exe": {
-      "sha256": "80a3133ac6214ae0b75674126b58718b6204abac715295fd91fe12301660601c",
-      "size": 24029010,
+      "sha256": "733164a06dc9e6a269db966e6d28068c460850ed82d66d5044b80ba71ea51129",
+      "size": 24026432,
       "url": "https://github.com/ezurinho/madium-crack/releases/latest/download/MadiumPatcher.exe"
     },
     "MadiumAutoPatch.exe": {
-      "sha256": "564282126c07a2c8de95db5a35fb6b8543f24f33fdd239a47dda039edf875df0",
-      "size": 10582713,
+      "sha256": "de367464c3edb210b5df25a0307961428890e59b5682533d347a6ad0cefabe69",
+      "size": 10583779,
       "url": "https://github.com/ezurinho/madium-crack/releases/latest/download/MadiumAutoPatch.exe"
     },
     "madium_core.py": {
-      "sha256": "7ca24dd8308020d351c076a7de3dc1a31cbf878b2e2ea0b11ee377dff90d606e",
+      "sha256": "9bb6371b6c32d9a4a3c23ef2e8e3221da77dc210d904820b3f55143aafedf121",
       "size": 71829,
       "url": "https://github.com/ezurinho/madium-crack/releases/latest/download/madium_core.py"
     },
     "madium_autopatch.py": {
-      "sha256": "4f94251a9caaf3c41d2e64a5b793e7f63ac30e2bff37e16b8ba3fc8c15a54fa0",
-      "size": 147260,
+      "sha256": "013023e6f74c0396f95daa9485b3736c0fa6c69d71f37b9847821a6237b94314",
+      "size": 147968,
       "url": "https://github.com/ezurinho/madium-crack/releases/latest/download/madium_autopatch.py"
     }
   }
