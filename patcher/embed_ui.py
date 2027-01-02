@@ -18,9 +18,10 @@ JS = os.path.join(ROOT, "crack_ui.js")
 if not os.path.isfile(JS):
     JS = os.path.join(PATCHER, "crack_ui.js")
 MARKER = "/*__MADIUM_CRACK_UI__*/"
-SLOTS = {"4.1.2": 152751, "4.1.1": 151398, "4.1.0": 135367}
+SLOTS = {"4.1.3": 153483, "4.1.2": 152751, "4.1.1": 151398, "4.1.0": 135367}
 ASSETS = os.environ.get("MADIUM_BUILD_ROOT") or ROOT
 BACKUPS = {
+    "4.1.3": os.path.join(ASSETS, "backups", "Madium-4.1.3.exe.orig"),
     "4.1.2": os.path.join(ASSETS, "backups", "Madium-4.1.2.exe.orig"),
     "4.1.1": os.path.join(ASSETS, "backups", "Madium-4.1.1.exe.orig"),
     "4.1.0": os.path.join(ASSETS, "backups", "Madium-c2d79e2ad732.exe.orig"),
@@ -29,9 +30,9 @@ BACKUPS = {
 
 def check_slots(js_bytes):
     """Check the embedded UI fits the compressed frontend asset slot of every supported build."""
-    ok = js_bytes <= SLOTS["4.1.2"]
+    ok = js_bytes <= SLOTS["4.1.3"]
     if not ok:
-        print("slot check: embedded JS %d > %d bytes" % (js_bytes, SLOTS["4.1.2"]))
+        print("slot check: embedded JS %d > %d bytes" % (js_bytes, SLOTS["4.1.3"]))
     try:
         import importlib
         sys.path.insert(0, PATCHER)
@@ -57,8 +58,8 @@ def check_slots(js_bytes):
                 ok = False
     except Exception as e:
         print("slot check skipped:", e)
-        if js_bytes > SLOTS["4.1.2"]:
-            print("slot check: embedded JS %d > %d bytes" % (js_bytes, SLOTS["4.1.2"]))
+        if js_bytes > SLOTS["4.1.3"]:
+            print("slot check: embedded JS %d > %d bytes" % (js_bytes, SLOTS["4.1.3"]))
             ok = False
     return ok
 

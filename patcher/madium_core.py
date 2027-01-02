@@ -56,9 +56,9 @@ BRAND_REPLACEMENTS = [
     ('l(I,e(re).base)', 'l(I,e(re).base+" \u00b7 made by Ezur746")'),
     ('l(yt,e(D).base)', 'l(yt,e(D).base+" \u00b7 made by Ezur746")'),
 ]
-CRACK_VERSION = "1.35.0"
+CRACK_VERSION = "1.36.0"
 CRACK_TEXT = "crack v" + CRACK_VERSION
-MADIUM_VERSION_FALLBACK = "4.1.2"
+MADIUM_VERSION_FALLBACK = "4.1.3"
 VERSION_TEXT = CRACK_TEXT + " \u00b7 Madium " + MADIUM_VERSION_FALLBACK
 CRACK_CHANGELOG = []
 CRACK_BTN_MARKER = "madium-crack-btn"
@@ -496,6 +496,7 @@ def has_version_text(data):
 
 
 KNOWN_ASSET_FP = {
+    "93092fde26410ac7e23cfc8d9a3c6d4c669397977d31b4cdd650a3a85a2f6a8b": "4.1.3",
     "77892c603fef9e8767ea96f857aa6b0ff429d09e180f9bc5843221daf2c60d0a": "4.1.2",
     "2bd3b4528fa0583302712eb79acd60758a9ff2d6a773d71c4558c51dc72e78ce": "4.1.1",
     "dd6c54f2a1559e66f2c5249b2f7d8b168a6ca9cad42a673eab8118714b511fcc": "4.1.0",
@@ -717,7 +718,7 @@ def apply_text_patches(data, lifetime=True, brand=True, version=True):
     """Rewrite the embedded frontend asset: "Lifetime" account text, "made by Ezur746" brand
     and the crack + Madium version text.
 
-    Exact replacements handle 4.1.0, 4.1.1 and 4.1.2; regex fallbacks keep working when a new version
+    Exact replacements handle 4.1.0, 4.1.1, 4.1.2 and 4.1.3; regex fallbacks keep working when a new version
     renames the minified helpers.
     Returns (new_bytes, info) or (None, reason).
     """

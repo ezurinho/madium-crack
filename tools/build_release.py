@@ -84,6 +84,7 @@ def main():
     if "patch" in steps:
         out = {}
         for btag, orig, limit in [
+            ("4.1.3", "Madium-4.1.3.exe.orig", 153483),
             ("4.1.2", "Madium-4.1.2.exe.orig", 152751),
             ("4.1.1", "Madium-4.1.1.exe.orig", 151398),
             ("4.1.0", "Madium-c2d79e2ad732.exe.orig", 135367),

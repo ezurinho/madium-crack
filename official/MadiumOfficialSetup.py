@@ -25,6 +25,7 @@ ORIGINAL_SHAS = (
     "c2d79e2ad73267bb833e8b4ae93bfc45f397208a0d6c6099b1b3153af469f003",
     "580eb0504001e9f3a4b918c76793653c30077ef52376ffec637289e59e70e538",
     "38371c78216e75663becd53fbd2abaf7f61513dd0a163cee71cb4263ac1fa0c0",
+    "8d847c7add7abefe166e49462f714de94dcb570b1d3a0a16976d477c6783e093",
 )
 ORIGINAL_SHA = ORIGINAL_SHAS[-1]
 OFFICIAL_URL = "https://165.245.199.89/ui/Madium.exe"
@@ -252,7 +253,7 @@ def fallback_install(tmp, log_path=None, base=None, shortcuts=True, autopatch=Tr
         except Exception as e:
             log("fallback: copy data failed: %s" % e, log_path)
     state = {
-        "softwareVersion": mc.app_build(out) or "4.1.2",
+        "softwareVersion": mc.app_build(out) or "4.1.3",
         "robloxVersion": "version-dad5a61e875c45b3",
         "installationComplete": True,
         "installLocation": base,
