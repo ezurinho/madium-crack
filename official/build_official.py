@@ -3,8 +3,8 @@
 
 It takes the original Madium installer (Installer-1.1.2.exe), pulls out the official
 Flutter installer app from its PAYLOAD_CAB resource, and wraps it with a hidden watcher
-that patches the installed Madium.exe (license + Lifetime + made by Ezur746) and sets up
-the MadiumAutoPatch task.
+that patches the installed Madium.exe (license + Lifetime + made by Ezur746) and copies the
+AutoPatch files (the patched Madium app starts them).
 
 Usage:
   python build_official.py --original PATH\\to\\Installer-1.1.2.exe [--out DIR]

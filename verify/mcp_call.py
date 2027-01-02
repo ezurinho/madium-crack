@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Call Madium MCP tools through madium-mcp.exe (stdio JSON-RPC)."""
 import json
+import os
 import subprocess
 import sys
 import threading
@@ -37,6 +38,9 @@ def call(method, params=None, timeout=20):
           "params": {"protocolVersion": "2024-11-05", "capabilities": {},
                      "clientInfo": {"name": "probe", "version": "1.0"}}})
     send({"jsonrpc": "2.0", "method": "notifications/initialized"})
+    _dl = float(os.environ.get("MCP_DELAY", "0"))
+    if _dl:
+        time.sleep(_dl)
     send({"jsonrpc": "2.0", "id": 2, "method": method, "params": params or {}})
     deadline = time.time() + timeout
     while time.time() < deadline:

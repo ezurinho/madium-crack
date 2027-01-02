@@ -7,6 +7,7 @@ updates the PE checksum and swaps the file in place (rename trick when the
 app is running). Original binaries are kept in backups/.
 """
 
+import base64
 import ctypes
 import hashlib
 import json
@@ -27,21 +28,20 @@ LOG = os.path.join(WORK, "autopatch.log")
 STATE = os.path.join(WORK, "autopatch_state.json")
 FAILED = os.path.join(WORK, "autopatch_failed.txt")
 VERSION_FILE = os.path.join(WORK, "crack_version.json")
-POLL_SECONDS = 10
+POLL_SECONDS = 3
 MAX_BACKUPS = 6
-CRACK_VERSION = "1.24.0"
+CRACK_VERSION = "1.25.0"
 MADIUM_VERSION_FALLBACK = "4.1.2"
 UPDATE_MANIFEST = os.environ.get("MADIUM_UPDATE_URL", "https://github.com/ezurinho/madium-crack/releases/latest/download/version.json")
-UPDATE_EVERY = 3600
-UPDATE_RETRY = 120
-UPDATE_RETRIES_MAX = 2
-UPDATE_FILES = ("madium_core.py", "madium_autopatch.py", "MadiumAutoPatch.exe", "MadiumPatcher.exe", "Arreglar-Madium.exe")
+UPDATE_EVERY = 20
+UPDATE_RETRY = 15
+UPDATE_RETRIES_MAX = 3
+UPDATE_FILES = ("madium_core.py", "madium_autopatch.py", "MadiumAutoPatch.exe")
 SETTINGS_FILE = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Madium", "Config", "settings.json")
 WATCH_FILE = os.path.join(os.path.dirname(SETTINGS_FILE), "crack-watch.json")
 FAILED_JSON = os.path.join(os.path.dirname(SETTINGS_FILE), "crack-failed.json")
 AGENT_FILE = os.path.join(os.path.dirname(SETTINGS_FILE), "crack-agent.json")
 AGENT_OBS_FILE = os.path.join(os.path.dirname(SETTINGS_FILE), "crack-agent-obs.json")
-REPAIR_FILE = os.path.join(os.path.dirname(SETTINGS_FILE), "crack-repair.json")
 AGENT_MEMORY_FILE = os.path.join(WORK, "agent_memory.json")
 AGENT_EVERY = 30
 AGENT_TASK = "MadiumAutoPatch"
@@ -58,6 +58,64 @@ _INFO_FAIL = {"ts": 0.0}
 ROBLOX_MANIFEST_URL = "https://165.245.199.89/manifest.json"
 ROBLOX_EVERY = 60
 ROBLOX_FILES = ("Madium.dll", "RobloxPlayerBeta.dll", "cache.bin")
+
+ROBLOX_REAL_DLL = "RobloxPlayerBeta_m.dll"
+ROBLOX_PROXY_B64 = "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"
+FFLAGS_FILE = "ClientAppSettings.json"
+FFLAGS_BACKUP = "ClientAppSettings.json.crack-orig"
+FFLAGS_STATE = os.path.join(WORK, "fflags_state.json")
+FFLAGS_ROOTS = [
+    os.path.join(os.environ.get("LOCALAPPDATA", ""), "Roblox", "Versions"),
+    os.path.join(os.environ.get("LOCALAPPDATA", ""), "Fishstrap", "Versions"),
+    os.path.join(os.environ.get("LOCALAPPDATA", ""), "Bloxstrap", "Versions"),
+    os.path.join(os.environ.get("LOCALAPPDATA", ""), "Froststrap", "Versions"),
+    os.path.join(os.environ.get("LOCALAPPDATA", ""), "Voidstrap", "Versions"),
+    os.path.join(os.environ.get("LOCALAPPDATA", ""), "Hydroxide", "Versions"),
+    r"C:\Program Files\Roblox\Versions",
+    r"C:\Program Files (x86)\Roblox\Versions",
+]
+FFLAGS_EXTRA_DIRS = [os.path.join(os.environ.get("LOCALAPPDATA", ""), "Fishstrap", "Modifications", "ClientSettings")]
+FFLAGS_PRESETS = {
+    "fps": {
+        "DFIntTaskSchedulerTargetFps": 9999,
+        "FFlagTaskSchedulerLimitTargetFpsTo2402": False,
+        "FFlagGameBasicSettingsFramerateCap5": False,
+        "FFlagHandleAltEnterFullscreenManually": False,
+    },
+    "ping": {
+        "FFlagOptimizeNetwork": True,
+        "FFlagOptimizeNetworkTransport": True,
+        "FFlagOptimizeServerTickRate": True,
+        "DFIntServerTickRate": 60,
+        "DFIntServerPhysicsUpdateRate": 60,
+        "FIntRakNetResendBufferArrayLength": 128,
+        "DFIntRakNetResendRttMultiple": 1,
+        "DFIntOptimizePingThreshold": 50,
+        "FIntRenderShadowIntensity": 0,
+    },
+    "low": {
+        "DFIntDebugFRMQualityLevelOverride": 1,
+        "DFFlagTextureQualityOverrideEnabled": True,
+        "DFIntTextureQualityOverride": 1,
+        "FIntDebugForceMSAASamples": 0,
+        "DFIntCSGLevelOfDetailSwitchingDistance": 50,
+        "DFIntCSGLevelOfDetailSwitchingDistanceL12": 50,
+        "DFIntCSGLevelOfDetailSwitchingDistanceL23": 50,
+        "DFIntCSGLevelOfDetailSwitchingDistanceL34": 50,
+        "FIntFRMMaxGrassDistance": 50,
+        "FIntFRMMinGrassDistance": 20,
+        "FFlagDebugSkyGray": True,
+    },
+    "d3d11": {
+        "FFlagDebugGraphicsPreferD3D11": True,
+        "FFlagDebugGraphicsPreferVulkan": False,
+        "FFlagDebugGraphicsPreferOpenGL": False,
+    },
+}
+FFLAGS_PRESETS["max"] = {}
+for _k in ("fps", "ping", "low", "d3d11"):
+    FFLAGS_PRESETS["max"].update(FFLAGS_PRESETS[_k])
+FFLAGS_LABELS = {"fps": "Max FPS", "ping": "Low ping", "low": "Low graphics", "d3d11": "D3D11", "max": "All-in-one", "default": "Default"}
 
 PATCH_A_PATTERN = (
     "49 89 36 49 89 56 08 49 89 7e 10 4d 89 46 18 "
@@ -723,8 +781,7 @@ def _proc_running(name):
 
 
 def restart_app(exe_path, state):
-    """Close and open Madium again so a crack update shows up without the user doing anything.
-    Waits while Roblox is running so a game is never cut. Returns state."""
+    """Close and open Madium again so a crack update shows up without the user doing anything."""
     ver = state.get("restart_app")
     if not ver:
         return state
@@ -739,12 +796,6 @@ def restart_app(exe_path, state):
         state.pop("restart_wait", None)
         save_state(state)
         log("RESTART skipped: Madium is not open (crack %s shows up on the next launch)" % ver)
-        return state
-    if _proc_running("RobloxPlayerBeta.exe"):
-        if state.get("restart_wait") != ver:
-            state["restart_wait"] = ver
-            save_state(state)
-            log("RESTART PENDING: Roblox is running, Madium restarts for crack %s when Roblox closes" % ver)
         return state
     state.pop("restart_app", None)
     state.pop("restart_wait", None)
@@ -960,6 +1011,7 @@ def _write_heartbeat(exe_path, state):
             "latest": state.get("latest"),
             "latest_ts": state.get("latest_ts"),
             "update": _heartbeat_update(state),
+            "roblox_patched": state.get("roblox_patched_folders") or [],
         }
         os.makedirs(os.path.dirname(WATCH_FILE), exist_ok=True)
         tmp = WATCH_FILE + ".new"
@@ -1064,6 +1116,10 @@ def _roblox_folders():
     return out
 
 
+def _roblox_proxy():
+    return base64.b64decode(ROBLOX_PROXY_B64)
+
+
 def _roblox_patched(folder, mver, files):
     try:
         vp = os.path.join(folder, "Madium.version")
@@ -1072,9 +1128,18 @@ def _roblox_patched(folder, mver, files):
         if open(vp, "r", encoding="utf-8", errors="replace").read().strip() != mver:
             return False
         dp = os.path.join(folder, "Madium.dll")
-        if not os.path.isfile(dp):
+        if not os.path.isfile(dp) or sha256(open(dp, "rb").read()) != files["Madium.dll"].get("sha256"):
             return False
-        return sha256(open(dp, "rb").read()) == files["Madium.dll"].get("sha256")
+        mp = os.path.join(folder, ROBLOX_REAL_DLL)
+        if not os.path.isfile(mp) or sha256(open(mp, "rb").read()) != files["RobloxPlayerBeta.dll"].get("sha256"):
+            return False
+        pp = os.path.join(folder, "RobloxPlayerBeta.dll")
+        if not os.path.isfile(pp) or open(pp, "rb").read() != _roblox_proxy():
+            return False
+        cp = os.path.join(folder, "cache.bin")
+        if os.path.isfile(cp) and files["cache.bin"].get("sha256") and sha256(open(cp, "rb").read()) != files["cache.bin"].get("sha256"):
+            return False
+        return True
     except Exception:
         return False
 
@@ -1090,12 +1155,12 @@ def _roblox_patch_folder(folder, mver, files, payload):
     old = os.path.join(folder, "RobloxPlayerBeta_old.dll")
     dll = os.path.join(folder, "RobloxPlayerBeta.dll")
     if not os.path.isfile(old):
-        cur = open(dll, "rb").read()
-        if sha256(cur) == files["RobloxPlayerBeta.dll"].get("sha256"):
-            return False
-        _write_atomic(old, cur)
+        cur = open(dll, "rb").read() if os.path.isfile(dll) else b""
+        if sha256(cur) != files["RobloxPlayerBeta.dll"].get("sha256"):
+            _write_atomic(old, cur)
     _write_atomic(os.path.join(folder, "Madium.dll"), payload["Madium.dll"])
-    _write_atomic(dll, payload["RobloxPlayerBeta.dll"])
+    _write_atomic(os.path.join(folder, ROBLOX_REAL_DLL), payload["RobloxPlayerBeta.dll"])
+    _write_atomic(dll, _roblox_proxy())
     _write_atomic(os.path.join(folder, "cache.bin"), payload["cache.bin"])
     with open(os.path.join(folder, "Madium.version"), "w", encoding="utf-8") as f:
         f.write(mver)
@@ -1171,46 +1236,34 @@ def _remove_watch_file():
 HOSTS_FILE = r"C:\Windows\System32\drivers\etc\hosts"
 HOSTS_MARK = "# madium-crack roblox update block"
 HOSTS_HOSTS = ("setup.rbxcdn.com", "setup-aws.rbxcdn.com")
-_HOSTS_WARNED = False
 
 
-def _hosts_block(enable):
-    """Add or remove the Roblox updater hosts entries. Returns True when the file is in the wanted state."""
-    global _HOSTS_WARNED
+def _hosts_unblock():
+    """Remove the old Roblox update block from hosts. The block feature is gone."""
     try:
         with open(HOSTS_FILE, "r", encoding="utf-8", errors="replace") as f:
             lines = f.read().splitlines()
-    except Exception as e:
-        log("hosts: read failed: %s" % e)
+    except Exception:
         return False
-    have = any(HOSTS_MARK in l for l in lines)
-    if bool(enable) == have:
+    if not any(HOSTS_MARK in l for l in lines):
         return True
-    if enable:
-        lines.append(HOSTS_MARK)
-        for h in HOSTS_HOSTS:
-            lines.append("127.0.0.1 " + h)
-    else:
-        out = []
+    out = []
+    skip_next = False
+    for l in lines:
+        if HOSTS_MARK in l:
+            skip_next = True
+            continue
+        if skip_next and l.strip().startswith("127.0.0.1 ") and l.strip().split()[-1] in HOSTS_HOSTS:
+            continue
         skip_next = False
-        for l in lines:
-            if HOSTS_MARK in l:
-                skip_next = True
-                continue
-            if skip_next and l.strip().startswith("127.0.0.1 ") and l.strip().split()[-1] in HOSTS_HOSTS:
-                continue
-            skip_next = False
-            out.append(l)
-        lines = out
+        out.append(l)
     try:
         with open(HOSTS_FILE, "w", encoding="utf-8") as f:
-            f.write("\n".join(lines) + "\n")
-        log("hosts: roblox update block %s" % ("on" if enable else "off"))
+            f.write("\n".join(out) + "\n")
+        log("hosts: removed the old Roblox update block")
         return True
     except Exception as e:
-        if not _HOSTS_WARNED:
-            _HOSTS_WARNED = True
-            log("hosts: write failed (needs admin): %s" % e)
+        log("hosts: cleanup failed (needs admin): %s" % e)
         return False
 
 
@@ -1220,17 +1273,6 @@ def _hosts_marked():
             return HOSTS_MARK in f.read()
     except Exception:
         return False
-
-
-def _hosts_sync():
-    """Keep the hosts block in sync with crack.block_updates, the temporary pause and a pending Roblox download."""
-    st = _settings()
-    p = st.get("crack.block_pause")
-    paused = isinstance(p, (int, float)) and not isinstance(p, bool) and p > time.time()
-    downloading = bool(st.get("crack.roblox_missing")) or bool(st.get("crack.app_pending"))
-    want = st.get("crack.block_updates") is not False and not paused and not downloading
-    if want != _hosts_marked():
-        _hosts_block(want)
 
 
 def _stats_path():
@@ -1390,26 +1432,17 @@ def _ver_gt(a, b):
 
 
 def _handler_guard(state):
-    """Restore the roblox-player handler when Roblox's updater points it somewhere else."""
-    _hosts_sync()
-    target = state.get("roblox_handler")
-    if not target or not os.path.isdir(target):
+    """Remove the old hosts update block once (the block feature is gone)."""
+    if state.get("hosts_cleaned"):
         return
-    if _settings().get("crack.block_updates") is False:
-        return
-    cur = _get_handler()
-    if os.path.normcase(target) in os.path.normcase(cur or ""):
-        return
-    if _set_handler(target, state):
-        log("ROBLOX UPDATE BLOCKED: handler was %s -> restored %s" % (cur or "(empty)", target))
-        cfg = _settings()
-        if os.path.normcase(str(cfg.get("roblox.install_path", ""))) != os.path.normcase(target):
-            _update_settings(**{"roblox.install_path": target})
+    state["hosts_cleaned"] = True
+    if _hosts_marked():
+        _hosts_unblock()
 
 
 def roblox_watch(state):
-    """Patch new Roblox builds that match the supported version, keep the handler on a patched
-    folder and block Roblox updates (hosts entries + new build detection)."""
+    """Patch Roblox builds that match the supported version and point the roblox-player
+    handler at a patched folder."""
     now = time.time()
     if now - state.get("roblox_check", 0) < ROBLOX_EVERY:
         return state
@@ -1481,18 +1514,18 @@ def roblox_watch(state):
         return state
     patched = []
     need = []
-    newer = []
     for folder in folders:
         fv = _file_version(os.path.join(folder, "RobloxPlayerBeta.exe"))
         if fv != sup and os.path.basename(folder).lower() != sup_folder.lower():
-            if fv and _ver_gt(fv, sup):
-                newer.append((fv, os.path.basename(folder)))
             continue
         if _roblox_patched(folder, mver, files):
             patched.append(folder)
         else:
             need.append(folder)
     if not patched and not need:
+        if state.get("roblox_patched_folders"):
+            state["roblox_patched_folders"] = []
+            save_state(state)
         if not state.get("roblox_missing"):
             state["roblox_missing"] = sup
             save_state(state)
@@ -1522,6 +1555,9 @@ def roblox_watch(state):
                     patched.append(folder)
             except Exception as e:
                 log("roblox watch: patch %s failed: %s" % (folder, e))
+    if state.get("roblox_patched_folders") != patched:
+        state["roblox_patched_folders"] = list(patched)
+        save_state(state)
     if not patched:
         return state
     cur = _get_handler()
@@ -1541,21 +1577,6 @@ def roblox_watch(state):
     if state.get("roblox_handler") != target:
         state["roblox_handler"] = target
         save_state(state)
-    block = _settings().get("crack.block_updates") is not False
-    _hosts_sync()
-    seen = state.get("roblox_seen") or []
-    fresh = []
-    for fv, name in newer:
-        if fv not in seen:
-            seen.append(fv)
-            fresh.append((fv, name))
-    if fresh:
-        state["roblox_seen"] = seen[-20:]
-        save_state(state)
-        for fv, name in fresh:
-            log("ROBLOX UPDATE BLOCKED: new build %s in %s (Madium supports %s)" % (fv, name, sup))
-        if block:
-            _update_settings(**{"crack.roblox_blocked": {"version": fresh[-1][0], "folder": fresh[-1][1], "ts": now}})
     return state
 
 
@@ -1596,14 +1617,22 @@ def handle_requests(exe_path, state=None):
         state = load_state()
     if st.get("crack.uninstall_requested"):
         restore_original(exe_path)
-        _hosts_block(False)
+        _hosts_unblock()
+        _fflags_apply("default")
+        for _f in (state.get("roblox_patched_folders") or []):
+            try:
+                _mp = os.path.join(_f, ROBLOX_REAL_DLL)
+                if os.path.isfile(_mp):
+                    os.remove(_mp)
+            except Exception:
+                pass
         _schtasks(["/Delete", "/TN", "MadiumAutoPatch", "/F"])
         _run_key_delete()
         _remove_watch_file()
         _restore_handler(state)
         save_state(state)
-        _update_settings(**{"crack.uninstall_requested": 0, "crack.restore_requested": 0, "crack.restored": True, "crack.block_pause": 0, "crack.roblox_missing": None, "crack.app_pending": None, "crack.roblox_blocked": None})
-        log("UNINSTALLED: original Madium.exe restored, task removed")
+        _update_settings(**{"crack.uninstall_requested": 0, "crack.restore_requested": 0, "crack.restored": True, "crack.roblox_missing": None, "crack.app_pending": None})
+        log("UNINSTALLED: original Madium.exe restored, old task cleaned, Roblox preset restored")
         return True
     if st.get("crack.restore_requested"):
         if restore_original(exe_path):
@@ -1612,8 +1641,8 @@ def handle_requests(exe_path, state=None):
             _remove_watch_file()
             _restore_handler(state)
             save_state(state)
-            _update_settings(**{"crack.restore_requested": 0, "crack.restored": True, "crack.block_pause": 0, "crack.roblox_missing": None, "crack.app_pending": None})
-            log("RESTORE done: task disabled")
+            _update_settings(**{"crack.restore_requested": 0, "crack.restored": True, "crack.roblox_missing": None, "crack.app_pending": None})
+            log("RESTORE done: original Madium.exe restored")
         else:
             _update_settings(**{"crack.restore_requested": 0})
         return True
@@ -1634,25 +1663,22 @@ AGENT_CHECKS = 20
 MADIUM_EXE_URL = "https://165.245.199.89/ui/Madium.exe"
 AGENT_STEPS = {
     "attach_stuck": ["Close Roblox (Alt+F4 or Task Manager).", "Open Madium and press Launch Roblox (or Ctrl+Shift+R).", "If it still says connecting, open the Crack panel and press Diagnose."],
-    "task_missing": ["Run Installer-1.1.2-crack.exe again; it registers the MadiumAutoPatch task.", "Or run in a terminal: schtasks /Create /TN MadiumAutoPatch /XML \"%LOCALAPPDATA%\\Madium\\AutoPatch\\madium-autopatch-task.xml\" /F"],
     "exe_missing": ["Run Installer-1.1.2-crack.exe again; it puts a patched Madium.exe back.", "Add %LOCALAPPDATA%\\Madium to the antivirus exclusions."],
-    "roblox_patch": ["Open Madium, go to Versions and press Install into Roblox for the supported build.", "Or run Arreglar-Madium.exe."],
-    "old_roblox": ["Close Roblox and Madium, then run Arreglar-Madium.exe; it removes old Roblox versions."],
+    "roblox_patch": ["Open Madium, go to Versions and press Install into Roblox for the supported build."],
+    "old_roblox": ["Close Roblox and Madium; the crack removes old Roblox versions by itself."],
     "mei_leftovers": ["Delete the old _MEI folders in %TEMP% (Disk Cleanup works too)."],
-    "hosts_block": ["Open Notepad as admin, edit C:\\Windows\\System32\\drivers\\etc\\hosts and remove the setup.rbxcdn.com lines.", "Or turn Block Roblox updates off in the Crack panel.", "Or run Arreglar-Madium.exe as admin; it removes the hosts block for you."],
     "app_update": ["Open Madium and let it update itself; the crack re-patches it.", "If the new Madium needs a crack update, wait for the next release (Check for update in the Crack panel)."],
     "anticipate": ["Wait for the next Madium Crack release (Check for update in the Crack panel). The patched app keeps working with the old Roblox build."],
-    "roblox_missing": ["Open Madium, go to Versions and install or repair the Roblox build.", "Or turn Auto-repair Roblox on in the Crack panel."],
-    "roblox_blocked": ["Turn Block Roblox updates off in the Crack panel if you want the new Roblox build; Madium may not support it yet."],
+    "roblox_missing": ["Open Madium, go to Versions and install the Roblox build."],
     "defender": ["Open Windows Security, Virus and threat protection, Exclusions and add %LOCALAPPDATA%\\Madium and the Roblox Versions folders."],
-    "defender_quarantine": ["Open Windows Security, Virus and threat protection, Protection history and allow the Madium file.", "Add %LOCALAPPDATA%\\Madium to the exclusions, then run Arreglar-Madium.exe."],
+    "defender_quarantine": ["Open Windows Security, Virus and threat protection, Protection history and allow the Madium file.", "Add %LOCALAPPDATA%\\Madium to the exclusions and open Madium again."],
     "disk": ["Free some space on C: with Disk Cleanup or by deleting old downloads."],
-    "exe_patch": ["Open the Crack panel and press Diagnose, or run Arreglar-Madium.exe."],
+    "exe_patch": ["Open the Crack panel and press Diagnose."],
     "version_stale": ["Open the Crack panel and press Check for update, then Update now.", "Or run Installer-1.1.2-crack.exe again."],
     "handler_wrong": ["Open Madium, go to Versions and press Install into Roblox for the supported build."],
     "backups_bloat": ["Delete old .exe.orig files in %LOCALAPPDATA%\\Madium\\AutoPatch\\backups and agent_backups."],
     "anticipate_bad": ["Open the Crack panel and press Check for update so the agent downloads the new Madium again."],
-    "exe_orig_missing": ["Run Arreglar-Madium.exe to put the original Madium.exe backup back."],
+    "exe_orig_missing": ["Run Installer-1.1.2-crack.exe again to put the original Madium.exe backup back."],
     "exe_leftovers": ["Close Madium and delete Madium.exe.new / Madium.exe.old in %LOCALAPPDATA%\\Madium\\Bin."],
     "autopatch_files": ["Run Installer-1.1.2-crack.exe again or press Check for update in the Crack panel."],
     "patch_failed": ["Press Check for update in the Crack panel.", "If Madium is newer than this crack, wait for a new crack release."],
@@ -1694,180 +1720,6 @@ def _agent_running(name):
 
 
 _AGENT_TASK_SEEN = {"key": None}
-
-
-def _agent_task_exe(action):
-    a = (action or "").strip()
-    if not a:
-        return ""
-    if a.startswith('"'):
-        j = a.find('"', 1)
-        if j > 1:
-            return a[1:j]
-    m = re.match(r"^(.+?\.exe)(?=\s|$)", a, re.I)
-    if m:
-        return m.group(1).strip()
-    p = a.split(" ")[0]
-    return p if p.lower().endswith(".exe") else ""
-
-
-def _agent_exe_exists(p):
-    p = str(p or "").strip().strip('"')
-    if not p:
-        return False
-    try:
-        if os.path.isfile(p):
-            return True
-    except Exception:
-        pass
-    if "\\" not in p and "/" not in p:
-        try:
-            return bool(shutil.which(p))
-        except Exception:
-            return False
-    return False
-
-
-def _agent_task_exe_bad(tinfo, own_exe):
-    """True when the task action points to a missing or wrong exe (VBS/pythonw fallbacks are ok)."""
-    exe = str(tinfo.get("exe") or "").strip()
-    if not exe:
-        return False
-    action = str(tinfo.get("action") or "")
-    base = os.path.basename(exe).lower()
-    if base in ("wscript.exe", "cscript.exe"):
-        m = re.search(r'"([^"]+)"', action) or re.search(r"([A-Za-z]:\\[^\s\"']+)", action)
-        if m and not os.path.isfile(m.group(1)):
-            return True
-        return False
-    if base in ("pythonw.exe", "python.exe", "py.exe"):
-        low = action.lower()
-        return not ("madium_autopatch" in low or ".vbs" in low)
-    if not _agent_exe_exists(exe):
-        return True
-    if own_exe and os.path.isfile(own_exe):
-        try:
-            return os.path.normcase(os.path.abspath(exe)) != os.path.normcase(os.path.abspath(own_exe))
-        except Exception:
-            return False
-    return False
-
-
-def _agent_task_xml_parse(text):
-    if not text or "<Task" not in text:
-        return None
-    import html as _html
-    cmd_m = re.search(r"<Command>(.*?)</Command>", text, re.S | re.I)
-    if not cmd_m:
-        return None
-    cmd = _html.unescape(cmd_m.group(1)).strip()
-    if not cmd:
-        return None
-    args_m = re.search(r"<Arguments>(.*?)</Arguments>", text, re.S | re.I)
-    args = _html.unescape(args_m.group(1)).strip() if args_m else ""
-    action = (cmd + (" " + args if args else "")).strip()
-    enabled = True
-    sm = re.search(r"<Settings>(.*?)</Settings>", text, re.S | re.I)
-    if sm:
-        em = re.search(r"<Enabled>\s*(true|false)\s*</Enabled>", sm.group(1), re.I)
-        if em and em.group(1).lower() == "false":
-            enabled = False
-    tr_m = re.search(r"<Triggers>(.*?)</Triggers>", text, re.S | re.I)
-    if tr_m and enabled:
-        raw_blocks = re.findall(r"<(?:LogonTrigger|TimeTrigger|BootTrigger|CalendarTrigger|DailyTrigger)\b[^>]*>.*?</(?:LogonTrigger|TimeTrigger|BootTrigger|CalendarTrigger|DailyTrigger)>", tr_m.group(1), re.S | re.I)
-        if raw_blocks and all(re.search(r"<Enabled>\s*false\s*</Enabled>", b, re.I) for b in raw_blocks):
-            enabled = False
-    return {"exists": True, "enabled": enabled, "action": action, "exe": _agent_task_exe(cmd)}
-
-
-def _agent_task_csv_parse(out):
-    import csv
-    import io
-    try:
-        rows = list(csv.reader(io.StringIO(out)))
-    except Exception:
-        return None
-    if len(rows) < 2:
-        return None
-    d = dict(zip(rows[0], rows[1]))
-    act = ""
-    for key in ("Task To Run", "Tarea que se ejecutar\u00e1", "Tarea que se ejecutara"):
-        if d.get(key):
-            act = d[key]
-            break
-    if not act:
-        for v in d.values():
-            lv = (v or "").lower()
-            if ":\\" in lv and (lv.endswith(".exe") or ".exe " in lv):
-                act = v
-                break
-    if not act:
-        m = re.search(r'([A-Za-z]:\\[^",]*?\.exe)', out)
-        if m:
-            act = m.group(1)
-    enabled = True
-    for k, v in d.items():
-        kl = k.lower().strip()
-        lv = (v or "").lower().strip()
-        if kl in ("status", "estado") or "scheduled task state" in kl or "estado de la tarea" in kl:
-            if lv.startswith("disabled") or lv.startswith("deshabilitad"):
-                enabled = False
-    return {"action": act, "enabled": enabled}
-
-
-def _run_task_query(args):
-    try:
-        return subprocess.run(["schtasks", "/Query", "/TN", AGENT_TASK] + args, capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", creationflags=0x08000000, timeout=30)
-    except Exception:
-        return None
-
-
-def _agent_task_info(force=False):
-    now = time.time()
-    if not force and _AGENT_CACHE["task_info"] is not None and now - _AGENT_CACHE["task"] < 120:
-        return _AGENT_CACHE["task_info"]
-    info = None
-    try:
-        rx = _run_task_query(["/XML"])
-        if rx is not None and rx.returncode == 0 and (rx.stdout or "").strip():
-            info = _agent_task_xml_parse(rx.stdout or "")
-        if info is None:
-            rc = _run_task_query(["/FO", "CSV", "/V"])
-            if rc is not None and rc.returncode == 0 and (rc.stdout or "").strip():
-                c = _agent_task_csv_parse(rc.stdout)
-                if c:
-                    info = {"exists": True, "enabled": c["enabled"], "action": c["action"], "exe": _agent_task_exe(c["action"])}
-        if info is None:
-            time.sleep(0.2)
-            rc = _run_task_query(["/FO", "CSV", "/V"])
-            if rc is not None and rc.returncode == 0 and (rc.stdout or "").strip():
-                c = _agent_task_csv_parse(rc.stdout)
-                if c:
-                    info = {"exists": True, "enabled": c["enabled"], "action": c["action"], "exe": _agent_task_exe(c["action"])}
-        if info is not None and info.get("exists"):
-            rc = _run_task_query(["/FO", "CSV", "/V"])
-            if rc is not None and rc.returncode == 0 and (rc.stdout or "").strip():
-                c = _agent_task_csv_parse(rc.stdout)
-                if c:
-                    if not info.get("action"):
-                        info["action"] = c["action"]
-                        info["exe"] = _agent_task_exe(c["action"])
-                    if not c["enabled"]:
-                        info["enabled"] = False
-        if info is None:
-            info = {"exists": False, "enabled": False, "action": "", "exe": ""}
-    except Exception:
-        info = None
-    _AGENT_CACHE["task"] = now
-    _AGENT_CACHE["task_info"] = info
-    if info is not None:
-        key = (bool(info.get("exists")), bool(info.get("enabled")), os.path.normcase(str(info.get("exe") or "")))
-        if _AGENT_TASK_SEEN["key"] != key:
-            if _AGENT_TASK_SEEN["key"] is not None:
-                log("AGENT task state changed: exists=%s enabled=%s exe=%s" % (key[0], key[1], info.get("exe") or ""))
-            _AGENT_TASK_SEEN["key"] = key
-    return info
 
 
 def _agent_defender(force=False):
@@ -2338,12 +2190,6 @@ def _agent_ctx(cid, obs, tinfo=None):
     """Short situation key so the agent learns which fix works in which situation."""
     if cid == "attach_stuck":
         return "madium" if obs.get("madium_run") else "nomadium"
-    if cid == "task_missing" and tinfo:
-        if not tinfo.get("exists"):
-            return "missing"
-        if not tinfo.get("enabled"):
-            return "disabled"
-        return "bad_exe"
     if cid == "exe_patch":
         ex = obs.get("exe") or {}
         return "partial" if ex.get("patched") else "unpatched"
@@ -2638,65 +2484,6 @@ def _agent_fix_exe_missing(obs):
     return {"ok": False, "detail": "Madium.exe was restored but could not be patched", "why": why}
 
 
-def _agent_run_key_set(exe_path):
-    """Last resort autostart: HKCU Run entry, works without Task Scheduler."""
-    try:
-        import winreg
-        frozen = os.path.join(WORK, "MadiumAutoPatch.exe")
-        if not os.path.isfile(frozen):
-            return False
-        with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", 0, winreg.KEY_SET_VALUE) as k:
-            winreg.SetValueEx(k, AGENT_TASK, 0, winreg.REG_SZ, '"%s" --exe "%s"' % (frozen, exe_path))
-        return _agent_run_key_get() == '"%s" --exe "%s"' % (frozen, exe_path)
-    except Exception:
-        return False
-
-
-def _agent_run_key_get():
-    try:
-        import winreg
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run") as k:
-            return str(winreg.QueryValueEx(k, AGENT_TASK)[0])
-    except Exception:
-        return ""
-
-
-def _agent_fix_task(obs):
-    exe_path = obs["exe_path"]
-    why = "the MadiumAutoPatch task was missing, disabled or pointed to a missing file"
-    frozen = os.path.join(WORK, "MadiumAutoPatch.exe")
-    xml = os.path.join(WORK, "madium-autopatch-task.xml")
-    if os.path.isfile(xml):
-        _schtasks(["/Create", "/TN", AGENT_TASK, "/XML", xml, "/F"])
-        ti = _agent_task_info(force=True)
-        if ti and ti.get("exists") and ti.get("enabled") and not _agent_task_exe_bad(ti, frozen):
-            return {"ok": True, "detail": "registered the MadiumAutoPatch task again from its XML", "why": why}
-    if os.path.isfile(frozen):
-        _schtasks(["/Create", "/TN", AGENT_TASK, "/TR", '"%s" --exe "%s"' % (frozen, exe_path), "/SC", "ONLOGON", "/RL", "LIMITED", "/F"])
-        ti = _agent_task_info(force=True)
-        if ti and ti.get("exists") and ti.get("enabled") and not _agent_task_exe_bad(ti, frozen):
-            return {"ok": True, "detail": "created the MadiumAutoPatch task (runs at logon)", "why": why}
-    if _agent_run_key_set(exe_path):
-        return {"ok": True, "detail": "Task Scheduler failed, so the watcher now starts from the Run key", "why": why}
-    return {"ok": False, "detail": "schtasks could not register the task", "why": why}
-
-
-def _agent_fix_hosts(obs):
-    why = "the Roblox update block was on while it should be off"
-    try:
-        with open(HOSTS_FILE, "r", encoding="utf-8", errors="replace") as f:
-            before = f.read()
-        os.makedirs(AGENT_BACKUP_DIR, exist_ok=True)
-        with open(os.path.join(AGENT_BACKUP_DIR, "hosts.bak"), "w", encoding="utf-8") as f:
-            f.write(before)
-    except Exception:
-        before = None
-    _hosts_sync()
-    if not _hosts_marked():
-        return {"ok": True, "detail": "removed the Roblox update block from hosts", "why": why}
-    return {"ok": False, "detail": "the hosts file needs admin to edit", "why": why, "needs_admin": True}
-
-
 def _agent_leftovers(exe_path):
     """Madium.exe.new / .old files left behind by an interrupted swap."""
     folder = os.path.dirname(exe_path)
@@ -2902,8 +2689,6 @@ AGENT_FIXES = {
     "exe_orig_missing": [_agent_fix_exe_orig],
     "exe_leftovers": [_agent_fix_leftovers],
     "autopatch_files": [_agent_fix_autopatch],
-    "task_missing": [_agent_fix_task],
-    "hosts_block": [_agent_fix_hosts],
     "mei_leftovers": [_agent_fix_mei],
     "version_stale": [_agent_fix_version],
     "handler_wrong": [_agent_fix_handler],
@@ -2999,7 +2784,7 @@ def agent_tick(state, force=False):
             c["last_ts"] = now
             detail = str(res.get("detail") or "needs admin")
             log("AGENT needs admin for %s (fix=%s): %s" % (cid, name, detail))
-            add_case(cid, title, detail + " \u2014 run Arreglar-Madium.exe as admin", name, "warn")
+            add_case(cid, title, detail + " \u2014 run Installer-1.1.2-crack.exe as admin", name, "warn")
             return False
         ok, detail = _agent_apply(mem, cid, name, res, cands, now, ctx)
         if ok:
@@ -3037,15 +2822,6 @@ def agent_tick(state, force=False):
             add_case(cid, "Madium.exe", "Madium.exe is missing and there is no backup", "", "manual")
     elif not os.path.isfile(exe_path + ".orig") and obs.get("exe_backup"):
         run_case("exe_orig_missing", "Madium backup", True, {"restore_orig": _agent_fix_exe_orig}, "Madium.exe.orig is missing")
-
-    # 2. Scheduled task missing, disabled or pointing to a missing or old file.
-    tinfo = _agent_task_info()
-    if tinfo is not None:
-        own_exe = os.path.join(WORK, "MadiumAutoPatch.exe")
-        broken = (not tinfo.get("exists")) or (not tinfo.get("enabled")) or _agent_task_exe_bad(tinfo, own_exe)
-        if broken:
-            if not run_case("task_missing", "Auto-patch task", True, {"task_fix": _agent_fix_task}, "the MadiumAutoPatch task is missing or disabled"):
-                pass
 
     # 3. Supported Roblox folder present but the Madium files are missing or wrong.
     if sup and mver and files and "Madium.dll" in files and sup_match and not any(_roblox_patched(f["path"], mver, files) for f in sup_match):
@@ -3107,14 +2883,6 @@ def agent_tick(state, force=False):
                 add_case(cid, "Roblox client not attached", "client not attached, watching", "", "warn")
         else:
             mem.pop("attach", None)
-
-    # 7. hosts update block on while it should be off.
-    block_off = st.get("crack.block_updates") is False
-    p = st.get("crack.block_pause")
-    paused = isinstance(p, (int, float)) and not isinstance(p, bool) and p > now
-    downloading = bool(st.get("crack.roblox_missing")) or bool(st.get("crack.app_pending"))
-    if obs["hosts"] and (block_off or paused or downloading):
-        run_case("hosts_block", "Roblox update block", True, {"unblock_hosts": _agent_fix_hosts}, "the hosts block is on while it should be off")
 
     # 8. Anticipation: a newer Madium is out. Get the patch ready or say it clearly.
     sw = state.get("madium_software") or ""
@@ -3179,9 +2947,6 @@ def agent_tick(state, force=False):
         add_case("app_update", "Madium update", "Madium %s is out, waiting for a crack update" % appv2, "", "warn")
     if st.get("crack.roblox_missing"):
         add_case("roblox_missing", "Roblox build", "Roblox %s is missing" % ((st["crack.roblox_missing"] or {}).get("supported") or ""), "", "warn")
-    if st.get("crack.roblox_blocked"):
-        rb = st["crack.roblox_blocked"] or {}
-        add_case("roblox_blocked", "Roblox update blocked", "Roblox %s is newer than Madium %s; the patched build is used instead" % (rb.get("version") or "?", sup or "?"), "", "warn")
     dev = _agent_defender_events()
     if dev:
         add_case("defender_quarantine", "Defender quarantine", "Defender flagged a Madium file (%d recent event(s))" % len(dev), "", "warn")
@@ -3231,400 +2996,175 @@ def agent_tick(state, force=False):
     return state
 
 
-def _repair_write(data):
-    try:
-        os.makedirs(os.path.dirname(REPAIR_FILE), exist_ok=True)
-        tmp = REPAIR_FILE + ".new"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=2)
-        os.replace(tmp, REPAIR_FILE)
-    except Exception:
-        pass
-
-
-def _defender_add_exclusion(folder):
-    """Add one Windows Defender exclusion folder (same call Arreglar-Madium uses)."""
-    try:
-        ps = "Add-MpPreference -ExclusionPath '%s' -ErrorAction SilentlyContinue" % folder.replace("'", "''")
-        subprocess.run(["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", ps],
-                       capture_output=True, creationflags=0x08000000, timeout=60)
-        return True
-    except Exception:
-        return False
-
-
-def _repair_agent_step(state):
-    """Reset manual flags, cooldowns and failure streaks (keep ok/fail counts) and run the agent now."""
-    mem = _agent_mem_load()
-    for c in (mem.get("cases") or {}).values():
-        c["manual"] = False
-        c["skip_until"] = 0
-        c["cooldown_until"] = 0
-        for s in (c.get("fixes") or {}).values():
-            s["streak"] = 0
-            for cs in (s.get("ctx") or {}).values():
-                cs["streak"] = 0
-    mem.pop("pending", None)
-    _agent_mem_save(mem)
-    agent_tick(state, force=True)
-    try:
-        with open(AGENT_FILE, "r", encoding="utf-8") as f:
-            a = json.load(f)
-    except Exception:
-        a = {}
-    if not a:
-        return True, "agent check done (report not available)", True
-    fixed = a.get("fixed") or []
-    cases = a.get("cases") or []
-    warns = [c for c in cases if c.get("state") == "warn"]
-    manuals = [c for c in cases if c.get("state") == "manual"]
-    if manuals:
-        detail = "needs manual: " + "; ".join(((c.get("title") or c.get("id") or "case") + ": " + (c.get("detail") or "")) for c in manuals)
-        return False, detail[:300], False
-    parts = []
-    if fixed:
-        parts.append("fixed " + ", ".join((c.get("id") or "") + " (" + (c.get("fix") or "") + ")" for c in fixed))
-    if warns:
-        parts.append("%d warning(s): %s" % (len(warns), "; ".join((c.get("title") or c.get("id") or "case") for c in warns)))
-    detail = "; ".join(parts) if parts else "all good"
-    return True, detail[:300], bool(warns)
-
-
-def repair_all(exe_path, state):
-    """Do the Arreglar-Madium work from the Crack panel: patch Madium, clean old files, fix Roblox,
-    the shortcut, stats, the agent memory and Defender exclusions. Writes Config/crack-repair.json."""
-    t0 = time.time()
-    steps = []
-
-    def add(name, ok, detail, warn=False):
-        s = {"name": name, "ok": bool(ok), "detail": str(detail)[:300]}
-        if warn:
-            s["warn"] = True
-        steps.append(s)
-        _repair_write({"ts": t0, "state": "running", "steps": steps, "ok": False})
-        return s
-
-    def run(name, fn):
-        try:
-            ok, detail, warn = fn()
-        except Exception as e:
-            ok, detail, warn = False, str(e)[:200], False
-        return add(name, ok, detail, warn)
-
-    _repair_write({"ts": t0, "state": "running", "steps": [], "ok": False})
-
-    def do_process():
-        state["sig"] = None
-        state["sha256"] = None
-        process_once(exe_path, state)
-        _AGENT_CACHE["exe_key"] = None
-        ex = _agent_exe(exe_path)
-        if not ex.get("exists"):
-            return False, "Madium.exe is missing", False
-        if ex.get("patched") and ex.get("lifetime") and ex.get("brand") and ex.get("version_text") and ex.get("crack_ui"):
-            return True, "Madium.exe is patched (build %s)" % (ex.get("build") or "?"), False
-        return False, "Madium.exe is not fully patched", False
-
-    def do_cleanup():
-        d = os.path.dirname(exe_path)
-        before = [n for n in os.listdir(d) if n.startswith("Madium.exe.old")] if os.path.isdir(d) else []
-        cleanup_old(exe_path)
-        left = [n for n in os.listdir(d) if n.startswith("Madium.exe.old")] if os.path.isdir(d) else []
-        if left:
-            return False, "could not remove: " + ", ".join(left), False
-        return True, ("removed %d old file(s)" % len(before)) if before else "no old Madium.exe files", False
-
-    def do_roblox():
-        state["roblox_check"] = 0
-        roblox_watch(state)
-        if state.get("app_blocked") or state.get("app_pending"):
-            v = state.get("app_blocked") or state.get("app_pending")
-            return True, "Madium %s update is pending; Roblox stays on the supported build" % v, True
-        sup = state.get("roblox_sup") or ""
-        mver = state.get("roblox_mver") or ""
-        files = state.get("roblox_files") or {}
-        if state.get("roblox_missing") or not sup:
-            return False, "Roblox build %s is missing" % (sup or "supported"), False
-        if not mver or "Madium.dll" not in files:
-            return False, "Roblox file info is not available", False
-        sup_folder = state.get("roblox_sup_folder") or ""
-        match = []
-        for folder in _roblox_folders():
-            fv = _file_version(os.path.join(folder, "RobloxPlayerBeta.exe"))
-            if fv == sup or (sup_folder and os.path.basename(folder).lower() == sup_folder.lower()):
-                match.append(folder)
-        good = [f for f in match if _roblox_patched(f, mver, files)]
-        if good:
-            return True, "Roblox %s is patched in %d folder(s)" % (sup, len(good)), False
-        if match:
-            return False, "the Madium files are not patched in the Roblox folder", False
-        return False, "Roblox build %s is not installed" % sup, False
-
-    def do_handler():
-        _handler_guard(state)
-        target = state.get("roblox_handler")
-        if not target or not os.path.isdir(target):
-            return True, "no Roblox shortcut target to check", True
-        if _settings().get("crack.block_updates") is False:
-            return True, "Block Roblox updates is off; shortcut left alone", True
-        cur = _get_handler()
-        if os.path.normcase(target) in os.path.normcase(cur or ""):
-            return True, "roblox-player shortcut points to " + os.path.basename(target), False
-        return False, "the roblox-player shortcut still points to another folder", False
-
-    def do_stats():
-        stats_watch()
-        if os.path.isfile(_stats_path()):
-            return True, "Roblox stats are ready", False
-        return True, "no Roblox log yet; stats show after the next game", True
-
-    def do_agent():
-        return _repair_agent_step(state)
-
-    def do_defender():
-        if _agent_defender_off():
-            return True, "Defender real-time protection is off; no exclusion needed", True
-        dpaths = _agent_defender(force=True)
-        if dpaths is None:
-            return True, "Defender exclusions are not readable; skipped", True
-        madium_dir = os.path.dirname(os.path.dirname(SETTINGS_FILE))
-        if not madium_dir or not os.path.dirname(madium_dir):
-            madium_dir = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Madium")
-        target = os.path.normcase(madium_dir).rstrip("\\")
-        low = [os.path.normcase(x).rstrip("\\") for x in dpaths]
-        covered = any(target == l or target.startswith(l + "\\") or l.startswith(target + "\\") for l in low)
-        if covered:
-            return True, "Defender already excludes " + madium_dir, False
-        _defender_add_exclusion(madium_dir)
-        dpaths2 = _agent_defender(force=True)
-        low2 = [os.path.normcase(x).rstrip("\\") for x in (dpaths2 or [])]
-        if any(target == l or target.startswith(l + "\\") or l.startswith(target + "\\") for l in low2):
-            return True, "added Defender exclusion for " + madium_dir, False
-        return False, "could not add the Defender exclusion for " + madium_dir + " (run as admin)", False
-
-    run("process_once", do_process)
-    run("cleanup_old", do_cleanup)
-    run("roblox_watch", do_roblox)
-    run("handler_guard", do_handler)
-    run("stats_watch", do_stats)
-    run("agent", do_agent)
-    run("defender", do_defender)
-
-    nok = sum(1 for s in steps if s["ok"])
-    nfail = len(steps) - nok
-    ok = nfail == 0
-    summary = "%d ok, %d failed" % (nok, nfail)
-    if nfail:
-        summary += " (" + ", ".join(s["name"] for s in steps if not s["ok"]) + ")"
-    _repair_write({"ts": t0, "state": "done", "ok": ok, "steps": steps, "summary": summary, "finished": time.time()})
-    log("REPAIR done: " + summary)
-    return state
-
-
-def repair_request(exe_path, state):
-    """Handle the Crack panel Repair button flag. Returns (state, ran)."""
-    if not _settings().get("crack.repair_requested"):
-        return state, False
-    _update_settings(**{"crack.repair_requested": 0})
-    log("repair requested from the Crack panel")
-    return repair_all(exe_path, state), True
-
-
-ROBLOX_GUARD_POLL = 0.03
-ROBLOX_GUARD_PATCHES = (
-    (0x4e09c4, "0f 84 2d 08 00 00", b"\x90" * 6),
-    (0x4e0b3d, "e8 ae fa ff ff", bytes.fromhex("e9d4000000")),
-    (0x4e0eed, "0f 84 04 03 00 00", b"\x90" * 6),
-)
-ROBLOX_GUARD = {"started": False, "seen": {}, "lock": None}
-_ROBLOX_GUARD_K32 = {}
-
-
-def _rg_k32():
-    k = _ROBLOX_GUARD_K32.get("k")
-    if k is not None:
-        return k
-    import ctypes
-    import ctypes.wintypes as wt
-    k = ctypes.WinDLL("kernel32", use_last_error=True)
-    H = ctypes.c_void_p
-    k.DebugActiveProcess.argtypes = [wt.DWORD]
-    k.DebugActiveProcess.restype = wt.BOOL
-    k.DebugActiveProcessStop.argtypes = [wt.DWORD]
-    k.DebugActiveProcessStop.restype = wt.BOOL
-    k.DebugSetProcessKillOnExit.argtypes = [wt.BOOL]
-    k.DebugSetProcessKillOnExit.restype = wt.BOOL
-    k.WaitForDebugEvent.argtypes = [ctypes.c_void_p, wt.DWORD]
-    k.WaitForDebugEvent.restype = wt.BOOL
-    k.ContinueDebugEvent.argtypes = [wt.DWORD, wt.DWORD, wt.DWORD]
-    k.ContinueDebugEvent.restype = wt.BOOL
-    k.OpenProcess.argtypes = [wt.DWORD, wt.BOOL, wt.DWORD]
-    k.OpenProcess.restype = H
-    k.CloseHandle.argtypes = [H]
-    k.CloseHandle.restype = wt.BOOL
-    k.VirtualProtectEx.argtypes = [H, ctypes.c_void_p, ctypes.c_size_t, wt.DWORD, ctypes.POINTER(wt.DWORD)]
-    k.VirtualProtectEx.restype = wt.BOOL
-    k.WriteProcessMemory.argtypes = [H, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.POINTER(ctypes.c_size_t)]
-    k.WriteProcessMemory.restype = wt.BOOL
-    k.ReadProcessMemory.argtypes = [H, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.POINTER(ctypes.c_size_t)]
-    k.ReadProcessMemory.restype = wt.BOOL
-    k.K32GetMappedFileNameW.argtypes = [H, ctypes.c_void_p, wt.LPWSTR, wt.DWORD]
-    k.K32GetMappedFileNameW.restype = wt.DWORD
-    k.CreateToolhelp32Snapshot.argtypes = [wt.DWORD, wt.DWORD]
-    k.CreateToolhelp32Snapshot.restype = H
-    k.Process32FirstW.argtypes = [H, ctypes.c_void_p]
-    k.Process32FirstW.restype = wt.BOOL
-    k.Process32NextW.argtypes = [H, ctypes.c_void_p]
-    k.Process32NextW.restype = wt.BOOL
-    _ROBLOX_GUARD_K32["k"] = k
-    return k
-
-
-def _rg_roblox_pids():
-    import ctypes
-    import ctypes.wintypes as wt
-
-    class PROCESSENTRY32W(ctypes.Structure):
-        _fields_ = [("dwSize", wt.DWORD), ("cntUsage", wt.DWORD), ("th32ProcessID", wt.DWORD),
-                    ("th32DefaultHeapID", ctypes.c_size_t), ("th32ModuleID", wt.DWORD), ("cntThreads", wt.DWORD),
-                    ("th32ParentProcessID", wt.DWORD), ("pcPriClassBase", ctypes.c_long), ("dwFlags", wt.DWORD),
-                    ("szExeFile", wt.WCHAR * 260)]
-
-    k = _rg_k32()
-    snap = k.CreateToolhelp32Snapshot(0x2, 0)
-    if not snap or snap == ctypes.c_void_p(-1).value:
-        return []
+def _fflags_dirs():
     out = []
-    try:
-        e = PROCESSENTRY32W()
-        e.dwSize = ctypes.sizeof(PROCESSENTRY32W)
-        if k.Process32FirstW(snap, ctypes.byref(e)):
-            while True:
-                if e.szExeFile.lower() == "robloxplayerbeta.exe":
-                    out.append(int(e.th32ProcessID))
-                if not k.Process32NextW(snap, ctypes.byref(e)):
-                    break
-    finally:
-        k.CloseHandle(snap)
+    seen = set()
+
+    def add(p):
+        if not p or not os.path.isdir(p):
+            return
+        k = os.path.normcase(os.path.abspath(p))
+        if k in seen:
+            return
+        seen.add(k)
+        out.append(p)
+
+    roots = list(FFLAGS_ROOTS)
+    base = os.environ.get("LOCALAPPDATA", "")
+    if base and os.path.isdir(base):
+        try:
+            for n in os.listdir(base):
+                v = os.path.join(base, n, "Versions")
+                if os.path.isdir(v) and v not in roots:
+                    roots.append(v)
+        except Exception:
+            pass
+    for root in roots:
+        if not root or not os.path.isdir(root):
+            continue
+        try:
+            names = os.listdir(root)
+        except Exception:
+            continue
+        for n in names:
+            folder = os.path.join(root, n)
+            if not os.path.isdir(folder):
+                continue
+            cs = os.path.join(folder, "ClientSettings")
+            if os.path.isdir(cs):
+                add(cs)
+            elif (os.path.isfile(os.path.join(folder, "RobloxPlayerBeta.exe"))
+                  or os.path.isfile(os.path.join(folder, "Madium.version"))):
+                try:
+                    os.makedirs(cs, exist_ok=True)
+                    add(cs)
+                except Exception:
+                    pass
+    for d in FFLAGS_EXTRA_DIRS:
+        add(d)
     return out
 
 
-def _rg_read(k, hproc, addr, size):
-    import ctypes
-    buf = ctypes.create_string_buffer(size)
-    got = ctypes.c_size_t()
-    if k.ReadProcessMemory(hproc, addr, buf, size, ctypes.byref(got)) and got.value == size:
-        return buf.raw
-    return None
-
-
-def _rg_write(k, hproc, addr, data):
-    import ctypes
-    old = ctypes.c_uint32()
-    if not k.VirtualProtectEx(hproc, addr, len(data), 0x40, ctypes.byref(old)):
-        return False
-    w = ctypes.c_size_t()
-    ok = bool(k.WriteProcessMemory(hproc, addr, data, len(data), ctypes.byref(w)))
-    old2 = ctypes.c_uint32()
-    k.VirtualProtectEx(hproc, addr, len(data), old.value, ctypes.byref(old2))
-    return ok
-
-
-def _rg_patch(k, hproc, base):
-    ok = True
-    for rva, expect_hex, new in ROBLOX_GUARD_PATCHES:
-        addr = base + rva
-        cur = _rg_read(k, hproc, addr, len(new))
-        if cur is None:
-            ok = False
-            continue
-        if cur == new:
-            continue
-        if cur != bytes.fromhex(expect_hex):
-            log("roblox guard: unexpected bytes at %x: %s" % (addr, cur.hex()))
-            ok = False
-            continue
-        if not _rg_write(k, hproc, addr, new):
-            ok = False
-    return ok
-
-
-def _rg_worker(pid):
-    import ctypes
-    k = _rg_k32()
-    DBG_CONTINUE = 0x00010002
-    DBG_EXCEPTION_NOT_HANDLED = 0x80010001
-    if not k.DebugActiveProcess(pid):
-        with ROBLOX_GUARD["lock"]:
-            ROBLOX_GUARD["seen"].pop(pid, None)
-        return
-    k.DebugSetProcessKillOnExit(False)
-    hproc = k.OpenProcess(0x1F0FFF, False, pid)
-    ev = (ctypes.c_byte * 176)()
-    patched = False
+def _fflags_read_json(path):
     try:
-        deadline = time.time() + 25.0
-        while time.time() < deadline:
-            if not k.WaitForDebugEvent(ctypes.byref(ev), 100):
-                continue
-            raw = bytes(ev)
-            code = struct.unpack_from("<I", raw, 0)[0]
-            tid = struct.unpack_from("<I", raw, 8)[0]
-            cont = DBG_CONTINUE
-            if code == 6:
-                base = struct.unpack_from("<Q", raw, 24)[0]
-                name = ""
-                if hproc:
-                    buf = ctypes.create_unicode_buffer(520)
-                    if k.K32GetMappedFileNameW(hproc, base, buf, 520):
-                        name = buf.value
-                if name.lower().endswith("\\madium.dll"):
-                    patched = _rg_patch(k, hproc, base)
-                    log("roblox guard: patched Madium.dll in pid %d (%s)" % (pid, "ok" if patched else "fail"))
-                    k.ContinueDebugEvent(pid, tid, DBG_CONTINUE)
-                    break
-            elif code == 1:
-                ecode = struct.unpack_from("<I", raw, 16)[0]
-                if ecode != 0x80000003:
-                    cont = DBG_EXCEPTION_NOT_HANDLED
-            elif code == 5:
-                k.ContinueDebugEvent(pid, tid, DBG_CONTINUE)
-                break
-            k.ContinueDebugEvent(pid, tid, cont)
+        j = json.loads(open(path, "r", encoding="utf-8-sig").read() or "{}")
+        return j if isinstance(j, dict) else {}
     except Exception:
-        log("roblox guard error: " + traceback.format_exc().replace("\n", " | "))
-    try:
-        k.DebugActiveProcessStop(pid)
-    except Exception:
-        pass
-    if hproc:
-        k.CloseHandle(hproc)
+        return {}
 
 
-def _roblox_guard_loop():
-    while True:
+def _fflags_apply_dir(d, preset):
+    path = os.path.join(d, FFLAGS_FILE)
+    bak = os.path.join(d, FFLAGS_BACKUP)
+    existed = os.path.isfile(path)
+    cur = _fflags_read_json(path) if existed else {}
+    ours = isinstance(cur.get("_CrackPreset"), str)
+    if existed and not ours and not os.path.isfile(bak):
         try:
-            pids = _rg_roblox_pids()
-            with ROBLOX_GUARD["lock"]:
-                seen = ROBLOX_GUARD["seen"]
-                for pid in list(seen):
-                    if pid not in pids:
-                        seen.pop(pid, None)
-                for pid in pids:
-                    if pid not in seen:
-                        seen[pid] = time.time()
-                        threading.Thread(target=_rg_worker, args=(pid,), daemon=True).start()
+            shutil.copyfile(path, bak)
         except Exception:
             pass
-        time.sleep(ROBLOX_GUARD_POLL)
+    if preset == "default":
+        if os.path.isfile(bak):
+            os.replace(bak, path)
+            return True
+        if existed and ours:
+            os.remove(path)
+        return True
+    flags = FFLAGS_PRESETS.get(preset)
+    if flags is None:
+        return False
+    prev = cur.get("_CrackPreset") if ours else ""
+    prev_flags = FFLAGS_PRESETS.get(prev, {})
+    base = _fflags_read_json(bak) if os.path.isfile(bak) else {}
+    for k, v in cur.items():
+        if k == "_CrackPreset":
+            continue
+        if k in prev_flags and k not in base:
+            continue
+        if k not in base:
+            base[k] = v
+    out = dict(base)
+    out.update(flags)
+    out["_CrackPreset"] = preset
+    os.makedirs(d, exist_ok=True)
+    tmp = path + ".new"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(json.dumps(out, indent=2, ensure_ascii=False) + "\n")
+    os.replace(tmp, path)
+    return True
 
 
-def _roblox_guard_start():
-    if ROBLOX_GUARD["started"]:
+def _fflags_state():
+    try:
+        j = json.load(open(FFLAGS_STATE, "r", encoding="utf-8"))
+        return j if isinstance(j, dict) else {}
+    except Exception:
+        return {}
+
+
+def _fflags_save(res):
+    try:
+        os.makedirs(os.path.dirname(FFLAGS_STATE), exist_ok=True)
+        tmp = FFLAGS_STATE + ".new"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(res, f, indent=2)
+        os.replace(tmp, FFLAGS_STATE)
+    except Exception:
+        pass
+
+
+def _fflags_apply(preset):
+    preset = str(preset or "").strip().lower()
+    if preset not in FFLAGS_PRESETS and preset != "default":
+        return {"ok": False, "preset": preset, "error": "unknown preset", "dirs": [], "failed": [], "ts": time.time()}
+    dirs = _fflags_dirs()
+    done, failed = [], []
+    for d in dirs:
+        try:
+            if _fflags_apply_dir(d, preset):
+                done.append(d)
+            else:
+                failed.append(d)
+        except Exception:
+            failed.append(d)
+    res = {"ok": not failed, "preset": preset, "dirs": done, "failed": failed,
+           "error": "" if not failed else "could not write %d folder(s)" % len(failed), "ts": time.time()}
+    _fflags_save(res)
+    log("fflags: preset=%s dirs=%d failed=%d" % (preset, len(done), len(failed)))
+    return res
+
+
+def _fflags_tick(state):
+    st = _settings()
+    cur = _fflags_state()
+    req = str(st.get("crack.fflags_request") or "")
+    if req and req != str(cur.get("request") or ""):
+        preset = req.split("|", 1)[0].strip().lower()
+        res = _fflags_apply(preset)
+        res["request"] = req
+        _fflags_save(res)
+        _update_settings(**{"crack.fflags_request": "", "crack.fflags_preset": preset})
         return
-    ROBLOX_GUARD["lock"] = threading.Lock()
-    ROBLOX_GUARD["started"] = True
-    threading.Thread(target=_roblox_guard_loop, daemon=True).start()
+    now = time.time()
+    if now - float(state.get("fflags_check") or 0) < 30.0:
+        return
+    state["fflags_check"] = now
+    save_state(state)
+    preset = str(cur.get("preset") or st.get("crack.fflags_preset") or "default").strip().lower()
+    if preset not in FFLAGS_PRESETS:
+        return
+    dirs = _fflags_dirs()
+    need = False
+    for d in dirs:
+        j = _fflags_read_json(os.path.join(d, FFLAGS_FILE))
+        if j.get("_CrackPreset") != preset:
+            need = True
+            break
+    if need or set(dirs) != set(cur.get("dirs") or []):
+        res = _fflags_apply(preset)
+        res["request"] = cur.get("request")
+        _fflags_save(res)
 
 
 def main():
@@ -3656,14 +3196,19 @@ def main():
         state = process_once(exe_path, state)
         state = self_update(state, force=force_update)
         _cleanup_update_leftovers()
+        state = process_once(exe_path, state)
+        _fflags_tick(state)
         _write_heartbeat(exe_path, state)
         return
     log("autopatch watcher started (exe=%s)" % exe_path)
-    _roblox_guard_start()
+    madium_seen = time.time() + 30.0
+    madium_check = 0.0
+
     while True:
         try:
             if handle_requests(exe_path, state):
                 return
+            _fflags_tick(state)
             requested = bool(_settings().get("crack.update_requested"))
             if requested:
                 _update_settings(**{"crack.update_requested": 0})
@@ -3678,7 +3223,6 @@ def main():
             if agent_req:
                 _update_settings(**{"crack.agent_run_requested": 0})
                 state["agent_check"] = 0
-            state, _ = repair_request(exe_path, state)
             state = process_once(exe_path, state)
             cleanup_old(exe_path)
             if requested:
@@ -3688,12 +3232,21 @@ def main():
             elif check_req:
                 state = self_update(state, check_only=True)
             _cleanup_update_leftovers()
+            state = process_once(exe_path, state)
             state = roblox_watch(state)
             _handler_guard(state)
             stats_watch()
             state = agent_tick(state, force=agent_req)
             state = restart_app(exe_path, state)
             _write_heartbeat(exe_path, state)
+            now_m = time.time()
+            if now_m - madium_check > 3.0:
+                madium_check = now_m
+                if _proc_running("Madium.exe"):
+                    madium_seen = now_m
+                elif now_m - madium_seen > 20.0:
+                    log("Madium closed, watcher exit")
+                    return
             if state.pop("restart", False):
                 save_state(state)
                 try:

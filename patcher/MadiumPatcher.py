@@ -4,7 +4,6 @@
 GUI: double-click MadiumPatcher.exe.
 CLI: MadiumPatcherCLI.exe --cli [--exe PATH] [--no-lifetime] [--autopatch] [--restore [PATH]] [--status] [--json]
 """
-import datetime
 import json
 import os
 import shutil
@@ -16,7 +15,6 @@ import madium_core as mc
 
 APP_TITLE = "Madium Patcher"
 NO_WINDOW = 0x08000000
-AUTOPATCH_TASK = "MadiumAutoPatch"
 DEFAULT_BACKUP_DIR = os.path.join(os.path.dirname(os.path.abspath(sys.argv[0])), "backups")
 MANIFEST_URL = "https://github.com/ezurinho/madium-crack/releases/latest/download/version.json"
 
@@ -84,75 +82,6 @@ def _find_resource(name):
     return None
 
 
-def find_pythonw():
-    cands = [
-        r"C:\Program Files\Python314\pythonw.exe",
-        os.path.join(os.path.dirname(sys.executable), "pythonw.exe"),
-    ]
-    for name in ("pythonw", "python"):
-        w = shutil.which(name)
-        if w:
-            cands.append(os.path.join(os.path.dirname(w), "pythonw.exe"))
-    for c in cands:
-        if c and os.path.isfile(c):
-            return c
-    return None
-
-
-def _xml_escape(s):
-    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
-
-
-def _task_xml(task_name, command, arguments, user):
-    now = datetime.datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
-    return (
-        '<?xml version="1.0" encoding="UTF-16"?>\n'
-        '<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">\n'
-        '  <RegistrationInfo>\n'
-        '    <Date>%s</Date>\n'
-        '    <Author>%s</Author>\n'
-        '    <URI>\\%s</URI>\n'
-        '  </RegistrationInfo>\n'
-        '  <Principals>\n'
-        '    <Principal id="Author">\n'
-        '      <UserId>%s</UserId>\n'
-        '      <LogonType>InteractiveToken</LogonType>\n'
-        '    </Principal>\n'
-        '  </Principals>\n'
-        '  <Settings>\n'
-        '    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\n'
-        '    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\n'
-        '    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\n'
-        '    <IdleSettings>\n'
-        '      <Duration>PT10M</Duration>\n'
-        '      <WaitTimeout>PT1H</WaitTimeout>\n'
-        '      <StopOnIdleEnd>false</StopOnIdleEnd>\n'
-        '      <RestartOnIdle>false</RestartOnIdle>\n'
-        '    </IdleSettings>\n'
-        '    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>\n'
-        '  </Settings>\n'
-        '  <Triggers>\n'
-        '    <TimeTrigger>\n'
-        '      <StartBoundary>%s</StartBoundary>\n'
-        '      <Repetition>\n'
-        '        <Interval>PT2M</Interval>\n'
-        '        <StopAtDurationEnd>false</StopAtDurationEnd>\n'
-        '      </Repetition>\n'
-        '    </TimeTrigger>\n'
-        '    <LogonTrigger>\n'
-        '      <Enabled>true</Enabled>\n'
-        '    </LogonTrigger>\n'
-        '  </Triggers>\n'
-        '  <Actions Context="Author">\n'
-        '    <Exec>\n'
-        '      <Command>%s</Command>\n'
-        '      <Arguments>%s</Arguments>\n'
-        '    </Exec>\n'
-        '  </Actions>\n'
-        '</Task>\n'
-    ) % (now, user, task_name, user, now, _xml_escape(command), _xml_escape(arguments))
-
-
 def _roblox_status():
     """Patch state of the Roblox install saved in Madium settings."""
     out = {"path": None, "patched": False, "version": None}
@@ -170,7 +99,8 @@ def _roblox_status():
         ver = os.path.join(path, "Madium.version")
         if os.path.isfile(ver):
             out["version"] = open(ver, "r", encoding="utf-8", errors="replace").read().strip()
-        out["patched"] = os.path.isfile(os.path.join(path, "Madium.dll")) and os.path.isfile(ver)
+        out["patched"] = (os.path.isfile(os.path.join(path, "Madium.dll")) and os.path.isfile(ver)
+                          and os.path.isfile(os.path.join(path, "RobloxPlayerBeta_m.dll")))
     except Exception as e:
         out["error"] = str(e)
     return out
@@ -178,12 +108,6 @@ def _roblox_status():
 
 def autopatch_status(exe_path=None):
     res = {"installed": False}
-    try:
-        r = subprocess.run(["schtasks", "/Query", "/TN", AUTOPATCH_TASK],
-                           capture_output=True, creationflags=NO_WINDOW, timeout=30)
-        res["installed"] = r.returncode == 0
-    except Exception as e:
-        res["error"] = str(e)
     try:
         r = subprocess.run(["tasklist", "/FI", "IMAGENAME eq MadiumAutoPatch.exe", "/NH"],
                            capture_output=True, text=True, creationflags=NO_WINDOW, timeout=30)
@@ -193,6 +117,7 @@ def autopatch_status(exe_path=None):
     base = install_dir_for(exe_path) if exe_path else None
     if base:
         ap = os.path.join(base, "AutoPatch")
+        res["installed"] = os.path.isfile(os.path.join(ap, "madium_autopatch.py")) and os.path.isfile(os.path.join(ap, "MadiumAutoPatch.exe"))
         try:
             res["crack_version"] = json.load(open(os.path.join(ap, "crack_version.json"), encoding="utf-8")).get("version")
         except Exception:
@@ -236,7 +161,8 @@ def _download_resource(name, dest, log=print):
 
 
 def setup_autopatch(exe_path, log=print):
-    """Install the hidden MadiumAutoPatch task + watcher for this Madium.exe."""
+    """Copy the AutoPatch files into the Madium folder. The patched Madium app starts the
+    watcher by itself while it is open; no task or Run key is created."""
     exe_path = os.path.abspath(exe_path)
     base = install_dir_for(exe_path)
     ap_dir = os.path.join(base, "AutoPatch")
@@ -260,46 +186,12 @@ def setup_autopatch(exe_path, log=print):
             if _download_resource(name, dst, log):
                 copied.append(name)
     frozen = os.path.join(ap_dir, "MadiumAutoPatch.exe")
-    user = "%s\\%s" % (os.environ.get("USERDOMAIN", ""), os.environ.get("USERNAME", ""))
-    xml_path = os.path.join(ap_dir, "madium-autopatch-task.xml")
-    if os.path.isfile(frozen):
-        args = '--exe "%s"' % exe_path
-        with open(xml_path, "w", encoding="utf-16") as f:
-            f.write(_task_xml(AUTOPATCH_TASK, frozen, args, user))
-        r = subprocess.run(["schtasks", "/Create", "/TN", AUTOPATCH_TASK, "/XML", xml_path, "/F"],
-                           capture_output=True, creationflags=NO_WINDOW, timeout=60)
-        if r.returncode != 0:
-            msg = (r.stderr or r.stdout).decode("utf-8", "replace").strip()
-            log("Auto-update warning: task register failed (%s)" % msg)
-            return {"ok": False, "error": "schtasks create failed"}
-        try:
-            subprocess.Popen([frozen, "--exe", exe_path], creationflags=NO_WINDOW)
-        except Exception as e:
-            log("Auto-update warning: watcher start failed: %s" % e)
-        log("Auto-update: task %s registered (every 2 min + at logon), watcher started" % AUTOPATCH_TASK)
-        return {"ok": True, "task": AUTOPATCH_TASK, "exe": frozen, "copied": copied}
-    script = os.path.join(ap_dir, "madium_autopatch.py")
-    pythonw = find_pythonw()
-    if not pythonw or not os.path.isfile(script):
-        log("Auto-update warning: MadiumAutoPatch.exe and pythonw are missing")
-        return {"ok": False, "error": "no frozen autopatch and no pythonw"}
-    vbs = os.path.join(ap_dir, "madium-autopatch.vbs")
-    with open(vbs, "w", encoding="utf-8") as f:
-        f.write('Set sh = CreateObject("WScript.Shell")\r\n')
-        f.write('sh.Run """%s"" ""%s"" --exe ""%s""", 0, False\r\n' % (pythonw, script, exe_path))
-    with open(xml_path, "w", encoding="utf-16") as f:
-        f.write(_task_xml(AUTOPATCH_TASK, "wscript.exe", '//nologo "%s"' % vbs, user))
-    r = subprocess.run(["schtasks", "/Create", "/TN", AUTOPATCH_TASK, "/XML", xml_path, "/F"],
-                       capture_output=True, creationflags=NO_WINDOW, timeout=60)
-    if r.returncode != 0:
-        log("Auto-update warning: task register failed")
-        return {"ok": False, "error": "schtasks create failed"}
-    try:
-        subprocess.run(["wscript.exe", "//nologo", vbs], creationflags=NO_WINDOW, timeout=30)
-    except Exception as e:
-        log("Auto-update warning: watcher start failed: %s" % e)
-    log("Auto-update: task %s registered (every 2 min + at logon), watcher started" % AUTOPATCH_TASK)
-    return {"ok": True, "task": AUTOPATCH_TASK, "vbs": vbs, "copied": copied}
+    ok = os.path.isfile(frozen) and os.path.isfile(os.path.join(ap_dir, "madium_autopatch.py"))
+    if ok:
+        log("Auto-update: files ready in %s (started by Madium when it opens)" % ap_dir)
+    else:
+        log("Auto-update warning: AutoPatch files are missing")
+    return {"ok": ok, "exe": frozen, "copied": copied}
 
 
 def find_backups(exe_path, backup_dir=None):
@@ -359,6 +251,10 @@ def patch(exe_path, lifetime=True, backup_dir=None, log=print):
     log("Before: sha=%s license=%s lifetime_text=%s brand_text=%s version_text=%s" % (before["sha256"][:16], before["license_patched"], before["lifetime_text"], before["brand_text"], before["version_text"]))
     if before["license_patched"] and (not lifetime or before["lifetime_text"]) and before["brand_text"] and before["version_text"] and before.get("crack_ui"):
         log("Already patched. Nothing to do.")
+        try:
+            setup_autopatch(exe_path, log=log)
+        except Exception as e:
+            log("Auto-update warning: %s" % e)
         return {"ok": True, "changed": False, "before": before, "after": before}
     out, notes = mc.build_full(data, lifetime=lifetime, brand=True)
     if out is None and before["license_patched"]:
@@ -377,7 +273,13 @@ def patch(exe_path, lifetime=True, backup_dir=None, log=print):
     ok = after["license_patched"] and (not lifetime or after["lifetime_text"]) and after["brand_text"] and after["version_text"] and after.get("crack_ui") and after["sha256"] == new_hash
     log("After: sha=%s license=%s lifetime_text=%s brand_text=%s version_text=%s" % (after["sha256"][:16], after["license_patched"], after["lifetime_text"], after["brand_text"], after["version_text"]))
     log("Result: %s" % ("OK - Madium is patched for lifetime" if ok else "FAILED verification"))
-    return {"ok": ok, "changed": True, "before": before, "after": after, "backup": bk, "notes": notes}
+    ap = None
+    if ok:
+        try:
+            ap = setup_autopatch(exe_path, log=log)
+        except Exception as e:
+            log("Auto-update warning: %s" % e)
+    return {"ok": ok, "changed": True, "before": before, "after": after, "backup": bk, "notes": notes, "autopatch": ap}
 
 
 def run_cli(argv):
@@ -483,7 +385,7 @@ def run_gui():
 
     btns2 = tk.Frame(root, bg=BG)
     btns2.pack(fill="x", padx=18, pady=(0, 8))
-    auto_btn = tk.Button(btns2, text="Turn on auto-update", font=("Segoe UI", 10), bg="#e5e7eb", fg=FG,
+    auto_btn = tk.Button(btns2, text="Install AutoPatch", font=("Segoe UI", 10), bg="#e5e7eb", fg=FG,
                          activebackground="#d1d5db", relief="flat", padx=14, pady=7, cursor="hand2")
     auto_btn.pack(side="left")
     restore_btn = tk.Button(btns2, text="Restore backup", font=("Segoe UI", 10), bg="#e5e7eb", fg=FG,
@@ -522,7 +424,7 @@ def run_gui():
             status_lbl.configure(text="Not patched - sha %s" % v["sha256"][:12], fg=BAD)
         st = autopatch_status(p)
         if st.get("installed"):
-            parts = ["Auto-update: on (task every 2 min + at logon)"]
+            parts = ["Auto-update: on (starts with Madium)"]
             if st.get("watcher_running"):
                 parts.append("watcher running")
             if st.get("crack_version"):
@@ -534,7 +436,7 @@ def run_gui():
                 parts.append("Roblox not patched")
             auto_lbl.configure(text=" | ".join(parts), fg=OK)
         else:
-            auto_lbl.configure(text="Auto-update: off - click Turn on auto-update", fg=MUTED)
+            auto_lbl.configure(text="Auto-update: off - click Install AutoPatch", fg=MUTED)
 
     def do_patch():
         p = state["path"]

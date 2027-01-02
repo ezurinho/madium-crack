@@ -4,7 +4,7 @@
 Needs the build workspace (originals in backups/, original_installer assets and pyi_run.py).
 Usage:
   python tools\\build_release.py --root PATH\\to\\madium-crack [--repo PATH] [steps...]
-Steps (default: all): embed patch autopatch wrapper patcher patchercli fix hashes
+Steps (default: all): embed patch autopatch wrapper patcher patchercli hashes
 """
 import argparse
 import hashlib
@@ -59,7 +59,7 @@ def main():
     a = ap.parse_args()
     root = os.path.abspath(a.root)
     repo = os.path.abspath(a.repo)
-    steps = a.steps or ["embed", "patch", "autopatch", "wrapper", "patcher", "patchercli", "fix", "hashes"]
+    steps = a.steps or ["embed", "patch", "autopatch", "wrapper", "patcher", "patchercli", "hashes"]
     py = sys.executable
     pyi = os.path.join(root, "pyi_run.py")
     orig_dir = os.path.join(root, "original_installer")
@@ -98,8 +98,8 @@ def main():
             cache = os.path.join(root, "out_%s_%s_patched.bin" % (btag.replace(".", ""), tag))
             open(cache, "wb").write(p)
             js = asset[3]
-            for marker in ["crack v" + ver, "data-mc=\"v-update\"", "Update check: latest v", "Auto-patch: running",
-                           "Agent: all good", "Repair everything", "Copy diagnostics", "Pause 1 h"]:
+            for marker in ["crack v" + ver, "data-mc=\"v-update\"", "Update check: latest v", "Auto-patch",
+                           "Agent: all good", "Copy diagnostics", "data-mc=\"ff-fps\"", "data-mc=\"cp-full\"", "roblox_patched"]:
                 assert marker in js, btag + " missing " + marker
             assert ("1.23.1" not in js) if ver != "1.23.1" else True
             out[btag] = {"sha256": v["sha256"], "asset": asset[2], "verify": v, "notes": notes}
@@ -148,29 +148,14 @@ def main():
                    os.path.join(core_dir, "MadiumPatcher.py")]
             run_step(step, cmd, os.path.join(root, "build_%s_%s.log" % (step, tag)), out)
 
-    if "fix" in steps:
-        out = os.path.join(root, "fix", "dist", "Arreglar-Madium.exe")
-        cmd = [py, pyi, "--noconfirm", "--onefile", "--windowed", "--uac-admin", "--name", "Arreglar-Madium",
-               "--icon", os.path.join(root, "madium.ico"),
-               "--paths", core_dir, "--paths", os.path.join(repo, "official"),
-               "--distpath", os.path.join(root, "fix", "dist"), "--workpath", os.path.join(root, "fix", "build"),
-               "--specpath", os.path.join(root, "fix", "build"),
-               "--add-data", os.path.join(orig_dir, "dist_ap", "MadiumAutoPatch.exe") + ";.",
-               "--add-data", os.path.join(repo, "autopatch", "madium_autopatch.py") + ";.",
-               "--add-data", os.path.join(core_dir, "madium_core.py") + ";.",
-               os.path.join(repo, "fix", "madium_fix.py")]
-        run_step("fix", cmd, os.path.join(root, "build_Arreglar-Madium_%s.log" % tag), out)
-
     if "hashes" in steps:
         files = {
             "MadiumAutoPatch.exe": os.path.join(orig_dir, "dist_ap", "MadiumAutoPatch.exe"),
             "Installer-1.1.2.exe": os.path.join(orig_dir, "dist", "Installer-1.1.2.exe"),
             "MadiumPatcher.exe": os.path.join(root, "patcher", "dist", "MadiumPatcher.exe"),
             "MadiumPatcherCLI.exe": os.path.join(root, "patcher", "dist", "MadiumPatcherCLI.exe"),
-            "Arreglar-Madium.exe": os.path.join(root, "fix", "dist", "Arreglar-Madium.exe"),
             "madium_core.py": os.path.join(core_dir, "madium_core.py"),
             "madium_autopatch.py": os.path.join(repo, "autopatch", "madium_autopatch.py"),
-            "madium_fix.py": os.path.join(repo, "fix", "madium_fix.py"),
             "MadiumOfficialSetup.py": os.path.join(repo, "official", "MadiumOfficialSetup.py"),
             "crack_ui.js": os.path.join(core_dir, "crack_ui.js"),
             "MadiumPatcher.py": os.path.join(core_dir, "MadiumPatcher.py"),

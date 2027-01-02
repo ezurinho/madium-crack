@@ -3,7 +3,8 @@
 
 The official installer app (Flutter) is extracted from the original installer CAB and
 started as is. A hidden watcher patches Bin/Madium.exe (license + Lifetime + made by
-Ezur746) as soon as the installer writes it, and sets up the MadiumAutoPatch task.
+Ezur746) as soon as the installer writes it, copies the AutoPatch files and patches
+Roblox with the small proxy DLL (no debugger, no task, no extra process).
 """
 import datetime
 import json
@@ -19,7 +20,6 @@ import zipfile
 import madium_core as mc
 
 NO_WINDOW = 0x08000000
-AUTOPATCH_TASK = "MadiumAutoPatch"
 DEFAULT_DIR = os.path.join(os.environ.get("LOCALAPPDATA", r"C:\Users\Administrator\AppData\Local"), "Madium")
 ORIGINAL_SHAS = (
     "c2d79e2ad73267bb833e8b4ae93bfc45f397208a0d6c6099b1b3153af469f003",
@@ -79,171 +79,17 @@ def log(msg, log_path=None):
         pass
 
 
-def find_pythonw():
-    cands = [
-        r"C:\Program Files\Python314\pythonw.exe",
-        os.path.join(os.path.dirname(sys.executable), "pythonw.exe"),
-    ]
-    for name in ("pythonw", "python"):
-        w = shutil.which(name)
-        if w:
-            cands.append(os.path.join(os.path.dirname(w), "pythonw.exe"))
-    for c in cands:
-        if c and os.path.isfile(c):
-            return c
-    return None
-
-
-def _xml_escape(s):
-    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
-
-
-def _task_xml(task_name, command, arguments, user):
-    now = datetime.datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
-    return (
-        '<?xml version="1.0" encoding="UTF-16"?>\n'
-        '<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">\n'
-        '  <RegistrationInfo>\n'
-        '    <Date>%s</Date>\n'
-        '    <Author>%s</Author>\n'
-        '    <URI>\\%s</URI>\n'
-        '  </RegistrationInfo>\n'
-        '  <Principals>\n'
-        '    <Principal id="Author">\n'
-        '      <UserId>%s</UserId>\n'
-        '      <LogonType>InteractiveToken</LogonType>\n'
-        '    </Principal>\n'
-        '  </Principals>\n'
-        '  <Settings>\n'
-        '    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\n'
-        '    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\n'
-        '    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\n'
-        '    <IdleSettings>\n'
-        '      <Duration>PT10M</Duration>\n'
-        '      <WaitTimeout>PT1H</WaitTimeout>\n'
-        '      <StopOnIdleEnd>false</StopOnIdleEnd>\n'
-        '      <RestartOnIdle>false</RestartOnIdle>\n'
-        '    </IdleSettings>\n'
-        '    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>\n'
-        '  </Settings>\n'
-        '  <Triggers>\n'
-        '    <TimeTrigger>\n'
-        '      <StartBoundary>%s</StartBoundary>\n'
-        '      <Repetition>\n'
-        '        <Interval>PT2M</Interval>\n'
-        '        <StopAtDurationEnd>false</StopAtDurationEnd>\n'
-        '      </Repetition>\n'
-        '    </TimeTrigger>\n'
-        '    <LogonTrigger>\n'
-        '      <Enabled>true</Enabled>\n'
-        '    </LogonTrigger>\n'
-        '  </Triggers>\n'
-        '  <Actions Context="Author">\n'
-        '    <Exec>\n'
-        '      <Command>%s</Command>\n'
-        '      <Arguments>%s</Arguments>\n'
-        '    </Exec>\n'
-        '  </Actions>\n'
-        '</Task>\n'
-    ) % (now, user, task_name, user, now, _xml_escape(command), _xml_escape(arguments))
-
-
-def _find_file(name):
-    here = os.path.dirname(os.path.abspath(__file__))
-    parent = os.path.dirname(here)
-    cands = [
-        resource_path(name),
-        os.path.join(here, name),
-        os.path.join(parent, name),
-        os.path.join(parent, "patcher", name),
-    ]
-    for c in cands:
-        if os.path.isfile(c):
-            return c
-    return None
-
-
-def _heartbeat_age(base=None):
-    try:
-        p = os.path.join(base or DEFAULT_DIR, "Config", "crack-watch.json")
-        j = json.load(open(p, encoding="utf-8"))
-        return time.time() - float(j.get("ts") or 0)
-    except Exception:
-        return None
-
-
-def _wait_heartbeat(timeout=15, base=None):
-    end = time.time() + timeout
-    while time.time() < end:
-        age = _heartbeat_age(base)
-        if age is not None and age < 20:
-            return True
-        time.sleep(0.5)
-    return False
-
-
 def _autopatch_missing_files(base):
     ap_dir = os.path.join(base, "AutoPatch")
     miss = [n for n in ("madium_autopatch.py", "madium_core.py") if not os.path.isfile(os.path.join(ap_dir, n))]
-    if not (os.path.isfile(os.path.join(ap_dir, "MadiumAutoPatch.exe")) or os.path.isfile(os.path.join(ap_dir, "madium-autopatch.vbs"))):
+    if not os.path.isfile(os.path.join(ap_dir, "MadiumAutoPatch.exe")):
         miss.append("MadiumAutoPatch.exe")
     return miss
 
 
-def _task_registered():
-    try:
-        r = subprocess.run(["schtasks", "/Query", "/TN", AUTOPATCH_TASK],
-                           capture_output=True, creationflags=NO_WINDOW, timeout=30)
-        return r.returncode == 0
-    except Exception:
-        return False
-
-
-def repair_autopatch(base, log_path=None, apply_system=True):
-    """Make sure the AutoPatch files, the MadiumAutoPatch task and the watcher are in place."""
-    missing = _autopatch_missing_files(base)
-    task_ok = _task_registered() if apply_system else True
-    hb = _heartbeat_age(base)
-    hb_ok = hb is not None and hb < 45
-    if not missing and task_ok and hb_ok:
-        log("repair: autopatch ok", log_path)
-        return True
-    why = []
-    if missing:
-        why.append("missing " + ", ".join(missing))
-    if not task_ok:
-        why.append("task missing")
-    if not hb_ok:
-        why.append("watcher not running")
-    log("repair: fixing autopatch (%s)" % "; ".join(why), log_path)
-    if not apply_system:
-        ap_dir = os.path.join(base, "AutoPatch")
-        os.makedirs(ap_dir, exist_ok=True)
-        for name in missing:
-            src = _find_file(name)
-            if src:
-                try:
-                    shutil.copyfile(src, os.path.join(ap_dir, name))
-                except Exception as e:
-                    log("repair: copy %s failed: %s" % (name, e), log_path)
-        ok = not _autopatch_missing_files(base)
-        log("repair: autopatch files %s (test mode)" % ("ok" if ok else "still missing"), log_path)
-        return ok
-    return setup_autopatch(base, log_path)
-
-
-def _run_key_set(frozen, exe_path):
-    try:
-        import winreg
-        with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", 0, winreg.KEY_SET_VALUE) as k:
-            winreg.SetValueEx(k, AUTOPATCH_TASK, 0, winreg.REG_SZ, '"%s" --exe "%s"' % (frozen, exe_path))
-        return True
-    except Exception as e:
-        log("autopatch: run key failed: %s" % e)
-        return False
-
-
-def setup_autopatch(target_dir, log_path=None):
+def install_autopatch_files(target_dir, log_path=None):
+    """Copy the AutoPatch files into the Madium folder. The patched Madium app starts the
+    watcher by itself while it is open; no task or Run key is created."""
     ap_dir = os.path.join(target_dir, "AutoPatch")
     os.makedirs(ap_dir, exist_ok=True)
     _add_defender_exclusion(target_dir)
@@ -255,77 +101,13 @@ def setup_autopatch(target_dir, log_path=None):
         if newer and os.path.isfile(dst):
             continue
         src = _find_file(name)
-        if src:
+        if src and os.path.abspath(src) != os.path.abspath(dst):
             try:
                 shutil.copyfile(src, dst)
             except Exception as e:
                 log("autopatch copy %s failed: %s" % (name, e), log_path)
-    exe_path = os.path.join(target_dir, "Bin", "Madium.exe")
-    frozen = os.path.join(ap_dir, "MadiumAutoPatch.exe")
-    user = "%s\\%s" % (os.environ.get("USERDOMAIN", ""), os.environ.get("USERNAME", ""))
-    xml_path = os.path.join(ap_dir, "madium-autopatch-task.xml")
-    if os.path.isfile(frozen):
-        args = '--exe "%s"' % exe_path
-        registered = False
-        try:
-            with open(xml_path, "w", encoding="utf-16") as f:
-                f.write(_task_xml(AUTOPATCH_TASK, frozen, args, user))
-            r = subprocess.run(["schtasks", "/Create", "/TN", AUTOPATCH_TASK, "/XML", xml_path, "/F"],
-                               capture_output=True, creationflags=NO_WINDOW, timeout=60)
-            registered = r.returncode == 0
-        except Exception as e:
-            log("autopatch: task register error: %s" % e, log_path)
-        if not registered:
-            try:
-                r = subprocess.run(["schtasks", "/Create", "/TN", AUTOPATCH_TASK, "/TR", '"%s" %s' % (frozen, args),
-                                    "/SC", "ONLOGON", "/RL", "LIMITED", "/F"], capture_output=True, creationflags=NO_WINDOW, timeout=60)
-                registered = r.returncode == 0
-            except Exception:
-                registered = False
-        if not registered:
-            log("autopatch: task register failed, using the Run key", log_path)
-            registered = _run_key_set(frozen, exe_path)
-        try:
-            subprocess.Popen([frozen, "--exe", exe_path], creationflags=NO_WINDOW, env=_child_env(), close_fds=True)
-        except Exception as e:
-            log("autopatch: watcher start failed: %s" % e, log_path)
-        hb = _wait_heartbeat(15, base=target_dir)
-        log("autopatch: task %s + watcher started (heartbeat %s)" % ("registered" if registered else "failed", "ok" if hb else "pending"), log_path)
-        return bool(registered or hb)
-    script = os.path.join(ap_dir, "madium_autopatch.py")
-    pythonw = find_pythonw()
-    if not pythonw or not os.path.isfile(script):
-        log("autopatch: missing pythonw or script", log_path)
-        return False
-    vbs = os.path.join(ap_dir, "madium-autopatch.vbs")
-    with open(vbs, "w", encoding="utf-8") as f:
-        f.write('Set sh = CreateObject("WScript.Shell")\r\n')
-        f.write('sh.Run """%s"" ""%s""", 0, False\r\n' % (pythonw, script))
-    registered = False
-    try:
-        with open(xml_path, "w", encoding="utf-16") as f:
-            f.write(_task_xml(AUTOPATCH_TASK, "wscript.exe", '//nologo "%s"' % vbs, user))
-        r = subprocess.run(["schtasks", "/Create", "/TN", AUTOPATCH_TASK, "/XML", xml_path, "/F"],
-                           capture_output=True, creationflags=NO_WINDOW, timeout=60)
-        registered = r.returncode == 0
-    except Exception as e:
-        log("autopatch: task register error: %s" % e, log_path)
-    if not registered:
-        log("autopatch: task register failed, using the Run key", log_path)
-        try:
-            import winreg
-            with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", 0, winreg.KEY_SET_VALUE) as k:
-                winreg.SetValueEx(k, AUTOPATCH_TASK, 0, winreg.REG_SZ, 'wscript.exe //nologo "%s"' % vbs)
-            registered = True
-        except Exception as e:
-            log("autopatch: run key failed: %s" % e, log_path)
-    try:
-        subprocess.run(["wscript.exe", "//nologo", vbs], creationflags=NO_WINDOW, timeout=30)
-    except Exception as e:
-        log("autopatch: watcher start failed: %s" % e, log_path)
-    hb = _wait_heartbeat(15, base=target_dir)
-    log("autopatch: task %s + watcher started (heartbeat %s)" % ("registered" if registered else "failed", "ok" if hb else "pending"), log_path)
-    return bool(registered or hb)
+    log("autopatch: files copied to %s (started by Madium when it opens)" % ap_dir, log_path)
+    return True
 
 
 def install_dir_from_state():
@@ -367,7 +149,7 @@ def patch_installed(log_path=None):
     base = install_dir_from_state()
     newer = newer_installed(base)
     if newer:
-        log("installed crack v%s is newer than this tool (v%s): keeping it. Download the new Arreglar-Madium or Installer from GitHub." % (newer, mc.CRACK_VERSION), log_path)
+        log("installed crack v%s is newer than this tool (v%s): keeping it. Download the new Installer from GitHub." % (newer, mc.CRACK_VERSION), log_path)
         return True
     bin_dir = os.path.join(base, "Bin")
     exe = os.path.join(bin_dir, "Madium.exe")
@@ -383,7 +165,7 @@ def patch_installed(log_path=None):
     v = mc.verify(data)
     if v["license_patched"] and v["lifetime_text"] and v["brand_text"] and v["version_text"] and v.get("crack_ui"):
         if _autopatch_missing_files(base):
-            setup_autopatch(base, log_path)
+            install_autopatch_files(base, log_path)
         return True
     out, notes = mc.build_full(data, lifetime=True, brand=True)
     if out is None and v["license_patched"]:
@@ -401,88 +183,8 @@ def patch_installed(log_path=None):
     except Exception as e:
         log("patch apply failed: %s" % e, log_path)
         return False
-    setup_autopatch(base, log_path)
+    install_autopatch_files(base, log_path)
     return True
-
-
-def repair_existing(log_path=None, base=None, apply_system=True, roblox=True, roots=None):
-    """Repair an existing install: patch Madium.exe again, fix AutoPatch/task/watcher and Roblox."""
-    global install_dir_from_state
-    old_fn = install_dir_from_state
-    if base:
-        install_dir_from_state = lambda: base
-    try:
-        target = install_dir_from_state()
-        exe = os.path.join(target, "Bin", "Madium.exe")
-        if not os.path.isfile(exe):
-            log("repair: Madium is not installed; run the installer normally", log_path)
-            return False
-        ok1 = patch_installed(log_path)
-        ok2 = repair_autopatch(target, log_path, apply_system=apply_system)
-        ok3 = True
-        if roblox:
-            ok3 = patch_roblox(log_path, roots=roots, apply_system=apply_system)
-        log("repair: done (madium=%s autopatch=%s roblox=%s)" % (ok1, ok2, ok3), log_path)
-        return bool(ok1 and ok2 and ok3)
-    finally:
-        install_dir_from_state = old_fn
-
-
-def repair_cli():
-    args = sys.argv
-    out = args[args.index("--result-out") + 1] if "--result-out" in args else None
-    base = install_dir_from_state()
-    log_path = os.path.join(base, "AutoPatch", "repair.log")
-    try:
-        os.makedirs(os.path.dirname(log_path), exist_ok=True)
-    except Exception:
-        pass
-    ok = False
-    try:
-        ok = repair_existing(log_path, roblox="--no-roblox" not in args)
-    except Exception as e:
-        log("repair: error: %s" % e, log_path)
-    res = {"ok": bool(ok), "base": base, "log": open(log_path, encoding="utf-8", errors="replace").read()[-2000:] if os.path.isfile(log_path) else ""}
-    if out:
-        with open(out, "w", encoding="utf-8") as f:
-            json.dump(res, f, indent=2)
-    return res
-
-
-def repair_test():
-    global setup_autopatch
-    args = sys.argv
-    out = args[args.index("--result-out") + 1] if "--result-out" in args else None
-    base = args[args.index("--dir") + 1] if "--dir" in args else None
-    tmp = os.path.join(tempfile.gettempdir(), "MadiumSetup-reptest-%d" % os.getpid())
-    shutil.rmtree(tmp, ignore_errors=True)
-    os.makedirs(tmp, exist_ok=True)
-    log_path = os.path.join(tmp, "repair.log")
-    res = {"ok": False, "log": ""}
-
-    def fake_setup_autopatch(target_dir, lp=None):
-        ap_dir = os.path.join(target_dir, "AutoPatch")
-        os.makedirs(ap_dir, exist_ok=True)
-        for name in ("madium_autopatch.py", "madium_core.py", "MadiumAutoPatch.exe"):
-            src = _find_file(name)
-            if src:
-                shutil.copyfile(src, os.path.join(ap_dir, name))
-        log("repair: autopatch files copied (test mode)", lp)
-        return True
-
-    real_setup = setup_autopatch
-    try:
-        setup_autopatch = fake_setup_autopatch
-        res["ok"] = repair_existing(log_path, base=base, apply_system=False, roblox=False)
-    except Exception as e:
-        log("repair test error: %s" % e, log_path)
-    finally:
-        setup_autopatch = real_setup
-        res["log"] = open(log_path, encoding="utf-8", errors="replace").read() if os.path.isfile(log_path) else ""
-        shutil.rmtree(tmp, ignore_errors=True)
-    if out:
-        with open(out, "w", encoding="utf-8") as f:
-            json.dump(res, f, indent=2)
 
 
 def download_madium(log_path=None):
@@ -573,7 +275,7 @@ def fallback_install(tmp, log_path=None, base=None, shortcuts=True, autopatch=Tr
         except Exception as e:
             log("fallback: shortcut warning: %s" % e, log_path)
     if autopatch:
-        setup_autopatch(base, log_path)
+        install_autopatch_files(base, log_path)
     log("fallback: installed %s sha=%s (%s)" % (exe, mc.sha256(out)[:16], notes), log_path)
     return True
 
@@ -762,8 +464,27 @@ def app_outdated(log_path=None):
     return False
 
 
+def _autopatch_mod():
+    try:
+        import madium_autopatch as ma
+        return ma
+    except Exception:
+        pass
+    p = _find_file("madium_autopatch.py")
+    if not p:
+        return None
+    import importlib.util
+    try:
+        spec = importlib.util.spec_from_file_location("madium_autopatch_setup", p)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+    except Exception:
+        return None
+
+
 def patch_roblox(log_path=None, roots=None, apply_system=True):
-    """Install Madium's files into the supported Roblox build so the client attaches."""
+    """Install Madium's files + the proxy DLL into the supported Roblox build so the client attaches."""
     if apply_system and app_outdated(log_path):
         return False
     try:
@@ -789,8 +510,12 @@ def patch_roblox(log_path=None, roots=None, apply_system=True):
     if not installs:
         log("roblox: no supported Roblox install found (need %s)" % supported_version, log_path)
         return False
+    ma = _autopatch_mod()
+    if ma is None:
+        log("roblox: madium_autopatch.py not found", log_path)
+        return False
     if apply_system and roblox_running():
-        log("roblox: Roblox is open; close it and click Install into Roblox in Madium", log_path)
+        log("roblox: Roblox is open; close it and try again", log_path)
         return False
     payload = {}
     for n in need:
@@ -806,34 +531,18 @@ def patch_roblox(log_path=None, roots=None, apply_system=True):
     patched = []
     for folder in installs:
         try:
-            ver_path = os.path.join(folder, "Madium.version")
-            cur = ""
-            if os.path.isfile(ver_path):
-                try:
-                    cur = open(ver_path, "r", encoding="utf-8", errors="replace").read().strip()
-                except Exception:
-                    cur = ""
-            dll_path = os.path.join(folder, "Madium.dll")
-            ok = (cur == mversion and os.path.isfile(dll_path)
-                  and mc.sha256(open(dll_path, "rb").read()) == files["Madium.dll"]["sha256"])
-            if ok:
+            if ma._roblox_patched(folder, mversion, files):
                 log("roblox: already patched %s" % folder, log_path)
                 patched.append(folder)
                 continue
             old = os.path.join(folder, "RobloxPlayerBeta_old.dll")
             dll = os.path.join(folder, "RobloxPlayerBeta.dll")
             if not os.path.isfile(old):
-                cur_dll = open(dll, "rb").read()
-                if mc.sha256(cur_dll) == files["RobloxPlayerBeta.dll"]["sha256"]:
+                cur_dll = open(dll, "rb").read() if os.path.isfile(dll) else b""
+                if mc.sha256(cur_dll) == files["RobloxPlayerBeta.dll"].get("sha256"):
                     log("roblox: %s has no original backup, skipping" % folder, log_path)
                     continue
-                _write_atomic(old, cur_dll)
-            _write_atomic(os.path.join(folder, "Madium.dll"), payload["Madium.dll"])
-            _write_atomic(dll, payload["RobloxPlayerBeta.dll"])
-            _write_atomic(os.path.join(folder, "cache.bin"), payload["cache.bin"])
-            with open(ver_path, "w", encoding="utf-8") as f:
-                f.write(mversion)
-            open(os.path.join(folder, "Madium.cache-added"), "wb").close()
+            ma._roblox_patch_folder(folder, mversion, files, payload)
             log("roblox: patched %s (%s)" % (folder, mversion), log_path)
             patched.append(folder)
         except Exception as e:
@@ -1002,12 +711,6 @@ def main():
     if "--roblox-test" in sys.argv:
         roblox_test()
         return
-    if "--repair-test" in sys.argv:
-        repair_test()
-        return
-    if "--repair" in sys.argv:
-        repair_cli()
-        return
     tmp = os.path.join(tempfile.gettempdir(), "MadiumSetup-%d" % os.getpid())
     shutil.rmtree(tmp, ignore_errors=True)
     os.makedirs(tmp, exist_ok=True)
@@ -1035,9 +738,9 @@ def main():
         installed = patch_installed(log_path)
         if installed and "--no-autopatch" not in sys.argv:
             try:
-                repair_autopatch(install_dir_from_state(), log_path)
+                install_autopatch_files(install_dir_from_state(), log_path)
             except Exception as e:
-                log("autopatch repair error: %s" % e, log_path)
+                log("autopatch copy error: %s" % e, log_path)
         exe = os.path.join(install_dir_from_state(), "Bin", "Madium.exe")
         if not installed and not os.path.isfile(exe) and "--no-fallback" not in sys.argv:
             if ask_fallback():

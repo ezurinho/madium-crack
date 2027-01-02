@@ -1,35 +1,30 @@
 {
-  "version": "1.24.0",
+  "version": "1.25.0",
   "files": {
     "Installer-1.1.2-crack.exe": {
-      "sha256": "63a2d8692a0344feccf618b618438df204dc020930e96e86ba4ff0c7e8cd1bf9",
-      "size": 33255562,
+      "sha256": "9f63f65b5ea83b8b5bd2c5b29bc9645ee5c8fb858621f25fc8ab357bb1043367",
+      "size": 33341023,
       "url": "https://github.com/ezurinho/madium-crack/releases/latest/download/Installer-1.1.2-crack.exe"
     },
     "MadiumPatcher.exe": {
-      "sha256": "b2e2edcee4a9aca07dbb18cc14b20b0626822f7fc7f4eaba85ffc03e006c1c3b",
-      "size": 24079274,
+      "sha256": "e816976ad9b15cf7d7489f18a257380cc91b01de9eb90db1d805a1fce01a457f",
+      "size": 24018574,
       "url": "https://github.com/ezurinho/madium-crack/releases/latest/download/MadiumPatcher.exe"
     },
     "MadiumAutoPatch.exe": {
-      "sha256": "1be061b34c6fc497f88c4c4fd90d0783870b19d207ed0b0e2055da4631673f85",
-      "size": 10633228,
+      "sha256": "2630de1cc6d0e2090c9358493091260f7a13e009412b5133d1567b8633ba8b05",
+      "size": 10576899,
       "url": "https://github.com/ezurinho/madium-crack/releases/latest/download/MadiumAutoPatch.exe"
     },
     "madium_core.py": {
-      "sha256": "32eb8deb516b9bff01bbe37b1ffd8fc50ef4222cb499909c137d56dbc094b110",
-      "size": 73606,
+      "sha256": "d8b47b9ab0843565df5f30cfaefe7a729b586a222a7cc2601028dc1f9230ccb7",
+      "size": 71829,
       "url": "https://github.com/ezurinho/madium-crack/releases/latest/download/madium_core.py"
     },
     "madium_autopatch.py": {
-      "sha256": "545eeaa771d9f348df4260ab720b762caa2f67bbc65d80facd49da6eccc9c07b",
-      "size": 150039,
+      "sha256": "7249e80e59553e603d0e3c9703eae0b330cf7d5213dd39a98e906a01a8989b22",
+      "size": 132915,
       "url": "https://github.com/ezurinho/madium-crack/releases/latest/download/madium_autopatch.py"
-    },
-    "Arreglar-Madium.exe": {
-      "sha256": "67808bf338bcd5c7a74f9432784de901ffa90944a575d961131714f832a76d00",
-      "size": 24176080,
-      "url": "https://github.com/ezurinho/madium-crack/releases/latest/download/Arreglar-Madium.exe"
     }
   }
 }
