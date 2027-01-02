@@ -5,8 +5,8 @@ Lifetime patch for Madium 4.1.2 (and 4.1.1 / 4.1.0) (Windows). Made by Ezur746.
 What it does:
 - **License patch (proxy DLL)**: the Roblox folder gets `Madium.dll`, `RobloxPlayerBeta_m.dll` (the real loader), `RobloxPlayerBeta.dll` (a 6.6 KB proxy), `cache.bin`, `Madium.version` and `Madium.cache-added`. The proxy registers a DLL load notification before it loads the real loader, so when the loader maps `Madium.dll` the proxy writes the local offsets table (`AutoPatch\offsets_local.txt`) into Madium's globals and then writes the three license patches **before** `Madium.dll` runs its own entry point. No debugger, no guard process, no memory scan, no task.
 - **Lifetime text**: the account shows `Lifetime` instead of `Account active` / `Active`.
-- **Brand text**: the header shows `Madium · made by Ezur746 · crack v1.30.0`.
-- **Version text**: the title bar and the status bar show `crack v1.30.0 · Madium 4.1.2`. The Madium version is read live from Madium's release store, so it stays right after Madium updates.
+- **Brand text**: the header shows `Madium · made by Ezur746 · crack v1.31.0`.
+- **Version text**: the title bar and the status bar show `crack v1.31.0 · Madium 4.1.2`. The Madium version is read live from Madium's release store, so it stays right after Madium updates.
 - **Auto-patch inside Madium**: the patched Madium app starts `AutoPatch\MadiumAutoPatch.exe` by itself while it is open and the watcher exits about 20 seconds after Madium closes. No scheduled task, no Run key. The watcher keeps `Madium.exe` patched, keeps the proxy layout in the Roblox folders, reads Roblox log stats for the HUD and applies presets.
 - **Instant self-update**: the watcher reads `version.json` from GitHub every 20 seconds. When a newer crack version is out, it downloads the new files, checks every sha256, re-patches `Madium.exe` with the new UI, restarts itself and restarts Madium automatically (toggle **Auto-restart Madium**, on by default). You do not need to download the installer again. **Check for update** in the Crack panel still works too.
 - **Roblox presets**: one-click FFlags presets for any Roblox install (Roblox, Fishstrap, Bloxstrap, Froststrap, Voidstrap, Hydroxide, or any `*\\Versions\\version-*\\ClientSettings` folder):
@@ -60,8 +60,8 @@ Works on a fresh PC with no Madium installed. To patch an existing install inste
 ## How the patch works
 
 - **License patch (Madium.exe)**: Patch A2 (82 byte block) + Patch B2 force a valid lifetime license and never call the auth server; Patch A + B + fallback C handle 4.1.0. 4.1.1 and 4.1.2 use A2 + B2. 4.1.0, 4.1.1 and 4.1.2 exes are all detected and patched automatically.
-- **License patch (Roblox folder)**: `RobloxPlayerBeta.dll` in the Roblox version folder is a 6.6 KB proxy (`guard_sc/proxy_prod_new/proxy_robottest.c` + `proxy_patches.h` in the build workspace). Its `DllMain` registers `LdrRegisterDllNotification`, then loads `RobloxPlayerBeta_m.dll` (the real Madium loader from the manifest). When the loader maps `Madium.dll`, the callback first reads `AutoPatch\offsets_local.txt` and writes `[Madium.dll + global] = base(RobloxPlayerBeta.exe) + RVA` for every line (107 lines: the 7 fixed globals, the 10 init hooks (0x00, 0x01, 0x06, 0x07, 0x64, 0x65, 0x66, 0x7b, 0x7c, 0x82), key 0x27, NameManager / class / property lookups, Luau VM globals and tags, userdata tags, thread/TLS, ClickDetector events, slot vtables, OperatorDelete, Mutex lock/unlock, FFlags, TaskScheduler, Reflection type getters, WeakObjectRef helpers, lua_State getter, KTable, FireTouchInterest, KeyCode table, RbxTransport stream/channel, network hooks, Task::spawn, Reflection Variant family and RakNet packet helpers), then writes three small patches before `Madium.dll`'s entry point runs: skip the license gate (`0x4e09c4`), skip the wait loop (`0x4e0b3d`), skip the follow-up check (`0x4e0eed`). The proxy logs to `AutoPatch\guard.log` (including `offsets: written=N bad=M`). The proxy exports `run` and forwards it to the real loader.
-- **Frontend text**: rewrites the embedded Tauri asset that holds the account text (brotli, recompressed in place, asset table length updated): `Account active` / `Active` -> `Lifetime`, `Madium · made by Ezur746`, `crack v1.30.0 · Madium 4.1.2`, plus the Crack panel script. The asset is found by content, so a new hashed file name in a future version still works. 4.1.0 uses 135,367 bytes, 4.1.1 uses 151,398 bytes, 4.1.2 uses 152,751 bytes.
+- **License patch (Roblox folder)**: `RobloxPlayerBeta.dll` in the Roblox version folder is a 6.6 KB proxy (`guard_sc/proxy_prod_new/proxy_robottest.c` + `proxy_patches.h` in the build workspace). Its `DllMain` registers `LdrRegisterDllNotification`, then loads `RobloxPlayerBeta_m.dll` (the real Madium loader from the manifest). When the loader maps `Madium.dll`, the callback first reads `AutoPatch\offsets_local.txt` and writes `[Madium.dll + global] = base(RobloxPlayerBeta.exe) + RVA` for every line (114 lines: the 7 fixed globals, the 10 init hooks (0x00, 0x01, 0x06, 0x07, 0x64, 0x65, 0x66, 0x7b, 0x7c, 0x82), key 0x27, NameManager / class / property lookups, Luau VM globals and tags, userdata tags, thread/TLS, ClickDetector events, slot vtables, OperatorDelete, Mutex lock/unlock, FFlags, TaskScheduler, Reflection type getters, WeakObjectRef helpers, lua_State getter, KTable, FireTouchInterest, KeyCode table, RbxTransport stream/channel, network hooks, Task::spawn, Reflection Variant family, RakNet packet helpers, Connection helpers, LocalPlayer getter, SetFFlag, SharedString and RBXCRASH), then writes three small patches before `Madium.dll`'s entry point runs: skip the license gate (`0x4e09c4`), skip the wait loop (`0x4e0b3d`), skip the follow-up check (`0x4e0eed`). The proxy logs to `AutoPatch\guard.log` (including `offsets: written=N bad=M`). The proxy exports `run` and forwards it to the real loader.
+- **Frontend text**: rewrites the embedded Tauri asset that holds the account text (brotli, recompressed in place, asset table length updated): `Account active` / `Active` -> `Lifetime`, `Madium · made by Ezur746`, `crack v1.31.0 · Madium 4.1.2`, plus the Crack panel script. The asset is found by content, so a new hashed file name in a future version still works. 4.1.0 uses 135,367 bytes, 4.1.1 uses 151,398 bytes, 4.1.2 uses 152,751 bytes.
 - **Health check display**: the patched frontend wraps the app's `invoke` so a folder with the proxy layout shows as `patched` in the Madium app (the Rust check compares `RobloxPlayerBeta.dll` with the manifest hash, which the proxy replaces). The proxy layout is listed by the watcher in `Config\crack-watch.json` (`roblox_patched`).
 
 Original 4.1.2 exe sha256: `38371c78216e75663becd53fbd2abaf7f61513dd0a163cee71cb4263ac1fa0c0`
@@ -74,11 +74,11 @@ Patched sha256 values are in `verify/expected.json` and in the release notes.
 
 Needs Python 3.14 with `brotli`, `pyinstaller` and `pefile`, plus Node (esbuild) for the panel script.
 
-The current release (v1.30.0) is built like this (or run `python tools\build_release.py --root PATH\to\workspace --repo PATH\to\repo` to run all steps; it aborts if RocketLeague.exe is running):
+The current release (v1.31.0) is built like this (or run `python tools\build_release.py --root PATH\to\workspace --repo PATH\to\repo` to run all steps; it aborts if RocketLeague.exe is running):
 1. `embed` — minifies `patcher\crack_ui.js` with esbuild and writes it into `patcher\madium_core.py` (it also checks the frontend asset fits the 4.1.0 / 4.1.1 / 4.1.2 slots when the original exe backups are in `backups\`).
-2. `patch` — patches the supported Madium originals (4.1.2, 4.1.1, 4.1.0) with `patcher/madium_core.py` (`build_full`) and writes `v1300_exe_shas.json`.
+2. `patch` — patches the supported Madium originals (4.1.2, 4.1.1, 4.1.0) with `patcher/madium_core.py` (`build_full`) and writes `v1310_exe_shas.json`.
 3. `autopatch`, `wrapper`, `patcher`, `patchercli` — frozen exes with PyInstaller (`--onefile`, `--windowed`; `--console` for `MadiumPatcherCLI.exe`): `MadiumAutoPatch.exe` from `autopatch\madium_autopatch.py`; `Installer-1.1.2.exe` from `official\MadiumOfficialSetup.py` with `official_app.zip`, `madium_autopatch.py`, `madium_core.py` and `MadiumAutoPatch.exe` added as data; `MadiumPatcher.exe` and `MadiumPatcherCLI.exe` from `patcher\MadiumPatcher.py` with `MadiumAutoPatch.exe`, `madium_autopatch.py` and `madium_core.py` added as data.
-4. `hashes` — writes `v1300_build_hashes.json` with sizes and sha256/md5 of every release file.
+4. `hashes` — writes `v1310_build_hashes.json` with sizes and sha256/md5 of every release file.
 
 ## Official-look installer (Installer-1.1.2.exe)
 
@@ -114,18 +114,24 @@ Test flags: `--selftest`, `--fallback-test`, `--roblox-test --dir PATH --result-
 
 ## Auto-update and self-update
 
-Current release: **v1.30.0** (`version.json` in `ezurinho/madium-crack`).
+Current release: **v1.31.0** (`version.json` in `ezurinho/madium-crack`).
 
 - The watcher keeps `madium_autopatch.py` + `madium_core.py` + `MadiumAutoPatch.exe` + `MadiumPatcher.exe` in `<install>\AutoPatch\` and runs hidden while Madium is open (frozen exe, no Python needed). It exits about 20 seconds after Madium closes.
 - Every 20 seconds it reads `https://github.com/ezurinho/madium-crack/releases/latest/download/version.json`. If `version` is newer than the local `crack_version.json`, it downloads the new files, checks each sha256, replaces them, re-patches `Madium.exe` with the new UI, restarts itself and restarts Madium (toggle **Auto-restart Madium**). Failed files retry every 15 seconds.
 - **Update now** (Crack panel): writes `crack.update_requested` to `Config\settings.json`; the watcher sees it within 3 seconds and checks for the update right away. The panel also checks GitHub every minute by itself and asks the watcher to update as soon as a new version is published.
 - **Roblox presets**: stored in `AutoPatch\fflags_state.json` (`preset`, `dirs`, `gbs`, `request`). The panel writes `crack.fflags_request` (`<preset>|<ts>`); the watcher applies it, writes `ClientAppSettings.json` into every Roblox `ClientSettings` folder it finds (backup `ClientAppSettings.json.crack-orig`) and sets `FramerateCap` 9999 in `GlobalBasicSettings_13.xml` for fps and max (backup `GlobalBasicSettings_13.xml.crack-orig`), then clears the request. The saved preset is applied again when a new Roblox version folder shows up or when Roblox resets `FramerateCap`.
-- **Local offsets**: the watcher writes `AutoPatch\offsets_local.txt` (107 lines) from the release files when it starts, on every Roblox check and when it patches a Roblox folder. The proxy reads it when Roblox loads `Madium.dll`.
+- **Local offsets**: the watcher writes `AutoPatch\offsets_local.txt` (114 lines) from the release files when it starts, on every Roblox check and when it patches a Roblox folder. The proxy reads it when Roblox loads `Madium.dll`.
 - Restore original and Uninstall clear the Roblox flags (`crack.roblox_missing`, `crack.app_pending`) from `Config\settings.json`; Uninstall also restores the original `ClientAppSettings.json` and removes the proxy files it added.
 - `madium_autopatch.py --update` forces an update check; `--once` runs one pass (including the Roblox folder patch and presets) and exits.
 - Backups of the original exe are kept in `backups\` (autopatch keeps the last 6).
 
 ## Changelog
+
+### What is new in v1.31.0
+
+- **114-line offsets table**: the 7 fixed globals, the 10 init hooks (0x00, 0x01, 0x06, 0x07, 0x64, 0x65, 0x66, 0x7b, 0x7c, 0x82), key 0x27, NameManager / class / property lookups, Luau VM globals and tags, userdata tags, thread/TLS, ClickDetector events, slot vtables, OperatorDelete, Mutex lock/unlock, FFlags, TaskScheduler, Reflection type getters, WeakObjectRef helpers, lua_State getter, KTable, FireTouchInterest, KeyCode table, RbxTransport stream/channel, network hooks, Task::spawn, Reflection Variant family, RakNet packet helpers, Connection helpers, LocalPlayer getter, SetFFlag, SharedString and RBXCRASH.
+- **Network and input keys**: Madium now has signal Connection helpers, LocalPlayer getter, FFlags SetFFlag, SharedString ctor, RBXCRASH reporter and the RakPeer shutdown hook, plus the network hook set.
+- **Still 4.1.2**: `Madium.dll`, `RobloxPlayerBeta_m.dll` and `cache.bin` did not change; `crack v1.31.0 · Madium 4.1.2`, 4.1.0 / 4.1.1 / 4.1.2 supported.
 
 ### What is new in v1.30.0
 
