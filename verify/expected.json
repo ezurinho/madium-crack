@@ -1,10 +1,10 @@
 {
-  "version": "1.31.0",
+  "version": "1.32.0",
   "build": "4.1.2",
-  "patched_sha256": "d02ee0797d263a98c106ca65a84fb30da1204d46272fb35b552c9c35b1df4da0",
+  "patched_sha256": "632b6bed3c47eb43d2d6d46a390b5cf0ac644c77016b014a4c3ac9f37a2bde06",
   "patched": {
-    "4.1.2": "d02ee0797d263a98c106ca65a84fb30da1204d46272fb35b552c9c35b1df4da0",
-    "4.1.1": "69998da7abadf255e8b200e7ec82c9b50d9931e1c4436ded0c1173b146ac9994",
-    "4.1.0": "95c1fe9f23f2f1de2eebb78e7600822a7a2fde701137a2ba5e64718a3a1a94de"
+    "4.1.2": "632b6bed3c47eb43d2d6d46a390b5cf0ac644c77016b014a4c3ac9f37a2bde06",
+    "4.1.1": "aac00f6b6fdc8d7adb6d3a402dd36074ee7c11aee19af9e28c9fd3d6fae3c79c",
+    "4.1.0": "b18fdf8d89b63b4d4cdbd338b7a190086773851d8ab87304a074c575ed4ba7b8"
   }
 }

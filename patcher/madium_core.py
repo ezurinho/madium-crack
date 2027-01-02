@@ -56,7 +56,7 @@ BRAND_REPLACEMENTS = [
     ('l(I,e(re).base)', 'l(I,e(re).base+" \u00b7 made by Ezur746")'),
     ('l(yt,e(D).base)', 'l(yt,e(D).base+" \u00b7 made by Ezur746")'),
 ]
-CRACK_VERSION = "1.31.0"
+CRACK_VERSION = "1.32.0"
 CRACK_TEXT = "crack v" + CRACK_VERSION
 MADIUM_VERSION_FALLBACK = "4.1.2"
 VERSION_TEXT = CRACK_TEXT + " \u00b7 Madium " + MADIUM_VERSION_FALLBACK
