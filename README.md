@@ -5,20 +5,20 @@ Lifetime patch for Madium 4.1.2 (and 4.1.1 / 4.1.0) (Windows). Made by Ezur746.
 What it does:
 - **License patch (proxy DLL)**: the Roblox folder gets `Madium.dll`, `RobloxPlayerBeta_m.dll` (the real loader), `RobloxPlayerBeta.dll` (a 5.6 KB proxy), `cache.bin`, `Madium.version` and `Madium.cache-added`. The proxy registers a DLL load notification before it loads the real loader, so when the loader maps `Madium.dll` the proxy writes the three license patches **before** `Madium.dll` runs its own entry point. No debugger, no guard process, no memory scan, no task.
 - **Lifetime text**: the account shows `Lifetime` instead of `Account active` / `Active`.
-- **Brand text**: the header shows `Madium · made by Ezur746 · crack v1.25.0`.
-- **Version text**: the title bar and the status bar show `crack v1.25.0 · Madium 4.1.2`. The Madium version is read live from Madium's release store, so it stays right after Madium updates.
+- **Brand text**: the header shows `Madium · made by Ezur746 · crack v1.26.0`.
+- **Version text**: the title bar and the status bar show `crack v1.26.0 · Madium 4.1.2`. The Madium version is read live from Madium's release store, so it stays right after Madium updates.
 - **Auto-patch inside Madium**: the patched Madium app starts `AutoPatch\MadiumAutoPatch.exe` by itself while it is open and the watcher exits about 20 seconds after Madium closes. No scheduled task, no Run key. The watcher keeps `Madium.exe` patched, keeps the proxy layout in the Roblox folders, reads Roblox log stats for the HUD and applies presets.
 - **Instant self-update**: the watcher reads `version.json` from GitHub every 20 seconds. When a newer crack version is out, it downloads the new files, checks every sha256, re-patches `Madium.exe` with the new UI, restarts itself and restarts Madium automatically (toggle **Auto-restart Madium**, on by default). You do not need to download the installer again. **Check for update** in the Crack panel still works too.
 - **Roblox presets**: one-click FFlags presets for any Roblox install (Roblox, Fishstrap, Bloxstrap, Froststrap, Voidstrap, Hydroxide, or any `*\\Versions\\version-*\\ClientSettings` folder):
-  - **Max FPS**: `DFIntTaskSchedulerTargetFps` 9999, uncapped scheduler flags.
+  - **Max FPS**: sets `FramerateCap` 9999 in `GlobalBasicSettings_13.xml` (the real FPS unlock above 240) plus the FPS flags.
   - **Low ping**: network and tick-rate flags.
-  - **Low graphics**: lowest FRM quality, texture quality 1, MSAA 0, short CSG LOD distances, short grass distance, gray sky.
+  - **Low graphics**: texture 0, FRM quality 1, MSAA 1, CSG LOD 0, grass 0, gray sky, D3D11 and no DPI scale.
   - **D3D11**: Direct3D 11 selected, Vulkan and OpenGL off.
-  - **All-in-one**: all of the above.
-  - **Default**: restores your original `ClientAppSettings.json`.
-  The first time it writes `ClientAppSettings.json.crack-orig` (a backup of your file) and merges the preset keys into your file (your other flags stay). Flags outside Roblox's official allowlist are ignored by Roblox and never break anything. The saved preset is applied again when Roblox installs a new version.
+  - **All-in-one**: all of the above (including `FramerateCap` 9999).
+  - **Default**: restores your original `ClientAppSettings.json` and `FramerateCap`.
+  The first time it writes `ClientAppSettings.json.crack-orig` (a backup of your file) and `GlobalBasicSettings_13.xml.crack-orig` and merges the preset keys into your file (your other flags and settings stay). Switching to a preset that does not set the FPS cap (Low ping, Low graphics, D3D11) puts the original `FramerateCap` back. Flags outside Roblox's official allowlist are ignored by Roblox and never break anything. The saved preset is applied again when Roblox installs a new version and when Roblox resets `FramerateCap`.
 - **Crack presets**: **Full auto** (auto-update on, auto-restart on), **Lite** (auto-update on, auto-restart off) and **Manual** (auto-update off, auto-restart off).
-- **Crack panel**: a **Crack** button in the status bar (and a **Crack** section in Settings) opens the panel. It shows the crack version, Madium version, Roblox build, connected clients, **Auto-patch** (watcher alive: `running · checked 3s ago · v1.25.0`), **Update** (`ok · latest vX` or the error), **Agent** and **Failed**. Buttons: **Diagnose**, **Run agent now**, **Check for update** (with **Update now**), **Changelog**, **Logs**, **Auto-update** toggle, **Copy diagnostics**, **Restore original**, **Uninstall** (both ask to click again to confirm), **Roblox presets**, **Crack presets**, **Auto-restart Madium**, **Stats HUD**, **Record clip** (15/30/60 seconds, saved to `Config\clips\clip-<date>.webm`, **Clips folder**) and the **Crack extras**.
+- **Crack panel**: a **Crack** button in the status bar (and a **Crack** section in Settings) opens the panel. It shows the crack version, Madium version, Roblox build, connected clients, **Auto-patch** (watcher alive: `running · checked 3s ago · v1.26.0`), **Update** (`ok · latest vX` or the error), **Agent** and **Failed**. Buttons: **Diagnose**, **Run agent now**, **Check for update** (with **Update now**), **Changelog**, **Logs**, **Auto-update** toggle, **Copy diagnostics**, **Restore original**, **Uninstall** (both ask to click again to confirm), **Roblox presets**, **Crack presets**, **Auto-restart Madium**, **Stats HUD**, **Record clip** (15/30/60 seconds, saved to `Config\clips\clip-<date>.webm`, **Clips folder**) and the **Crack extras**.
 - **Clients panel**: shows the real Roblox avatar, display name, @username and account ID of the connected client.
 - **Stats HUD**: a floating panel (toggle in the Crack panel) shows the connected clients, per-client PID, memory, CPU, in-game state and uptime, plus **FPS** (with the lowest FPS), **Ping** (with the highest ping) and **GPU** time (the watcher reads Roblox's own log telemetry into `Config\crack-stats.json`).
 - **Crack Agent**: an autonomous helper in the auto-patch (no chat, no account, no LLM). It watches the PC every few seconds, decides with rules, acts, verifies, rolls back when a fix makes things worse and learns which fix works per symptom (`AutoPatch\agent_memory.json`). It handles old Roblox versions, missing or wrong Madium files in the Roblox folder, a deleted `Madium.exe` (restores the backup and patches it again), leftover `_MEI` temp folders, the `roblox-player` handler and a Roblox client that is running but not attached (closes Roblox and starts it again from the patched folder; never while a game is running). It reports what it cannot fix: Madium app updates, Defender quarantine events, missing Defender exclusions and low disk space.
@@ -61,7 +61,7 @@ Works on a fresh PC with no Madium installed. To patch an existing install inste
 
 - **License patch (Madium.exe)**: Patch A2 (82 byte block) + Patch B2 force a valid lifetime license and never call the auth server; Patch A + B + fallback C handle 4.1.0. 4.1.1 and 4.1.2 use A2 + B2. 4.1.0, 4.1.1 and 4.1.2 exes are all detected and patched automatically.
 - **License patch (Roblox folder)**: `RobloxPlayerBeta.dll` in the Roblox version folder is a 5.6 KB proxy (`proxy.c` in the build workspace). Its `DllMain` registers `LdrRegisterDllNotification`, then loads `RobloxPlayerBeta_m.dll` (the real Madium loader from the manifest). When the loader maps `Madium.dll`, the callback writes three small patches before `Madium.dll`'s entry point runs: skip the license gate (`0x4e09c4`), skip the wait loop (`0x4e0b3d`), skip the follow-up check (`0x4e0eed`). The proxy logs to `AutoPatch\guard.log`. The proxy exports `run` and forwards it to the real loader.
-- **Frontend text**: rewrites the embedded Tauri asset that holds the account text (brotli, recompressed in place, asset table length updated): `Account active` / `Active` -> `Lifetime`, `Madium · made by Ezur746`, `crack v1.25.0 · Madium 4.1.2`, plus the Crack panel script. The asset is found by content, so a new hashed file name in a future version still works. 4.1.0 uses 135,367 bytes, 4.1.1 uses 151,398 bytes, 4.1.2 uses 152,751 bytes.
+- **Frontend text**: rewrites the embedded Tauri asset that holds the account text (brotli, recompressed in place, asset table length updated): `Account active` / `Active` -> `Lifetime`, `Madium · made by Ezur746`, `crack v1.26.0 · Madium 4.1.2`, plus the Crack panel script. The asset is found by content, so a new hashed file name in a future version still works. 4.1.0 uses 135,367 bytes, 4.1.1 uses 151,398 bytes, 4.1.2 uses 152,751 bytes.
 - **Health check display**: the patched frontend wraps the app's `invoke` so a folder with the proxy layout shows as `patched` in the Madium app (the Rust check compares `RobloxPlayerBeta.dll` with the manifest hash, which the proxy replaces). The proxy layout is listed by the watcher in `Config\crack-watch.json` (`roblox_patched`).
 
 Original 4.1.2 exe sha256: `38371c78216e75663becd53fbd2abaf7f61513dd0a163cee71cb4263ac1fa0c0`
@@ -114,17 +114,26 @@ Test flags: `--selftest`, `--fallback-test`, `--roblox-test --dir PATH --result-
 
 ## Auto-update and self-update
 
-Current release: **v1.25.0** (`version.json` in `ezurinho/madium-crack`).
+Current release: **v1.26.0** (`version.json` in `ezurinho/madium-crack`).
 
 - The watcher keeps `madium_autopatch.py` + `madium_core.py` + `MadiumAutoPatch.exe` + `MadiumPatcher.exe` in `<install>\AutoPatch\` and runs hidden while Madium is open (frozen exe, no Python needed). It exits about 20 seconds after Madium closes.
 - Every 20 seconds it reads `https://github.com/ezurinho/madium-crack/releases/latest/download/version.json`. If `version` is newer than the local `crack_version.json`, it downloads the new files, checks each sha256, replaces them, re-patches `Madium.exe` with the new UI, restarts itself and restarts Madium (toggle **Auto-restart Madium**). Failed files retry every 15 seconds.
 - **Update now** (Crack panel): writes `crack.update_requested` to `Config\settings.json`; the watcher sees it within 3 seconds and checks for the update right away. The panel also checks GitHub every minute by itself and asks the watcher to update as soon as a new version is published.
-- **Roblox presets**: stored in `AutoPatch\fflags_state.json` (`preset`, `dirs`, `request`). The panel writes `crack.fflags_request` (`<preset>|<ts>`); the watcher applies it, writes `ClientAppSettings.json` into every Roblox `ClientSettings` folder it finds (backup `ClientAppSettings.json.crack-orig`) and clears the request. The saved preset is applied again when a new Roblox version folder shows up.
+- **Roblox presets**: stored in `AutoPatch\fflags_state.json` (`preset`, `dirs`, `gbs`, `request`). The panel writes `crack.fflags_request` (`<preset>|<ts>`); the watcher applies it, writes `ClientAppSettings.json` into every Roblox `ClientSettings` folder it finds (backup `ClientAppSettings.json.crack-orig`) and sets `FramerateCap` 9999 in `GlobalBasicSettings_13.xml` for fps and max (backup `GlobalBasicSettings_13.xml.crack-orig`), then clears the request. The saved preset is applied again when a new Roblox version folder shows up or when Roblox resets `FramerateCap`.
 - Restore original and Uninstall clear the Roblox flags (`crack.roblox_missing`, `crack.app_pending`) from `Config\settings.json`; Uninstall also restores the original `ClientAppSettings.json` and removes the proxy files it added.
-- `madium_autopatch.py --update` forces an update check; `--once` runs one pass and exits.
+- `madium_autopatch.py --update` forces an update check; `--once` runs one pass (including the Roblox folder patch and presets) and exits.
 - Backups of the original exe are kept in `backups\` (autopatch keeps the last 6).
 
 ## Changelog
+
+### What is new in v1.26.0
+
+- **Max FPS and All-in-one now unlock the real FPS cap**: they set `FramerateCap` to `9999` in `GlobalBasicSettings_13.xml`. Before the first write the file is copied to `GlobalBasicSettings_13.xml.crack-orig`; only that number changes. **Default** puts the original back, and switching to a preset without the FPS cap (Low ping, Low graphics, D3D11) restores it too.
+- **The watcher keeps the cap**: if Roblox resets `FramerateCap`, the watcher writes `9999` again on its next tick.
+- **Stronger Low graphics and All-in-one presets** (all flags on the Roblox allowlist): `DFIntTextureQualityOverride` 0, `DFIntDebugFRMQualityLevelOverride` 1, `DFIntCSGLevelOfDetailSwitchingDistance` (+L12/L23/L34) 0, `FIntFRMMaxGrassDistance` 0, `FIntFRMMinGrassDistance` 0, `FIntDebugForceMSAASamples` 1, `FFlagDebugSkyGray` true, `FFlagDebugGraphicsPreferD3D11` true, `DFFlagDisableDPIScale` true.
+- **Safe when the cap file is missing**: if `GlobalBasicSettings_13.xml` does not exist, cannot be written or has no `FramerateCap` line, the presets still apply the flags and nothing breaks.
+- **Fix: `--once` now patches the Roblox folder too** (it runs the same Roblox watch pass as the normal loop).
+- **Still 4.1.2**: license Patch A2 + B2, Lifetime, made by Ezur746, `crack v1.26.0 · Madium 4.1.2`, 4.1.0 / 4.1.1 / 4.1.2 supported.
 
 ### What is new in v1.25.0
 
